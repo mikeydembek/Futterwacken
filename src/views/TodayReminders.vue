@@ -3,7 +3,7 @@
   <!-- Summary badges -->
   <div class="summary-badges">
     <span class="badge badge-total">Total: {{ todaysVideos.length }}</span>
-    <span class="badge badge-completed">Completed: {{ completedCount }}</span>
+    <span class="badge badge-completed" :class="{ 'badge-completed-2025': isProject2025 }">Completed: {{ completedCount }}</span>
     <span class="badge badge-pending">Pending: {{ pendingCount }}</span>
   </div>
 
@@ -172,6 +172,10 @@ data() {
   };
 },
 computed: {
+  // Temporary deploy test: blue on the futterwacken2025 Vercel project, red on futterwacken
+  isProject2025() {
+    return __VERCEL_HOST__.includes('futterwacken2025');
+  },
   todaysVideos() {
     if (!videoStore || !videoStore.getTodaysReminders) return [];
     return videoStore.getTodaysReminders();
@@ -274,6 +278,7 @@ box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.
 .badge-total { background: var(--bg-tertiary); }
 /* UPDATED: Brighter color for completed badge */
 .badge-completed { background: var(--accent-danger); }
+.badge-completed.badge-completed-2025 { background: var(--accent-primary); }
 .badge-pending { background: var(--accent-primary); }
 
 /* Sections */
@@ -482,4 +487,4 @@ margin-top: var(--space-md);
 /* Empty state */
 .empty-state { text-align: center; padding: var(--space-xl); }
 .empty-title { font-size: 16px; font-weight: 600; }
-</style>
+</style>
