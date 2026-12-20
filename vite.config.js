@@ -4,10 +4,6 @@ import { VitePWA } from 'vite-plugin-pwa';
 import legacy from '@vitejs/plugin-legacy';
 
 export default defineConfig({
-  define: {
-    // Which Vercel project built this (used for a temporary deploy test)
-    __VERCEL_HOST__: JSON.stringify(process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || '')
-  },
   plugins: [
     vue(),
     
