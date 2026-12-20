@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import { VitePWA } from 'vite-plugin-pwa';
 import legacy from '@vitejs/plugin-legacy';
 
 export default defineConfig({
   plugins: [
     vue(),
     
+    // The service worker is the hand-written public/sw.js (push + offline).
+    // vite-plugin-pwa was removed because its generated sw.js replaced ours.
+
     // Legacy plugin for iOS compatibility
     legacy({
       targets: ['iOS >= 12', 'Safari >= 12', 'not dead'],
@@ -14,60 +16,6 @@ export default defineConfig({
       polyfills: true,
       modernPolyfills: true,
       renderLegacyChunks: true
-    }),
-    
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icons/*.png'],
-      manifest: {
-        name: 'Futterwacken',
-        short_name: 'Futterwacken',
-        description: 'Video learning with spaced repetition',
-        theme_color: '#667eea',
-        background_color: '#121212',
-        display: 'standalone',
-        orientation: 'portrait',
-        start_url: '/',
-        scope: '/',
-        icons: [
-          {
-            src: '/icons/icon-192.png',
-            sizes: '192x192',
-            type: 'image/png'
-          },
-          {
-            src: '/icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: '/icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable'
-          }
-        ]
-      },
-      workbox: {
-        skipWaiting: true,
-        clientsClaim: true,
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          }
-        ]
-      }
     })
   ],
   

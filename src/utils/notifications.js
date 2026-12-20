@@ -10,6 +10,8 @@ class NotificationManager {
 
     this.dailyTimeoutId = null;
     this.heartbeatIntervalId = null;
+    this.lastPushError = null;
+    this._syncTimer = null;
   }
 
   loadSettings() {
@@ -200,7 +202,7 @@ class NotificationManager {
     if (this.permission !== 'granted') return null;
     const defaultOptions = {
       body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
-      tag: 'futterwacken-notification', requireInteraction: false,
+      tag: 'futterwacken-reminder', requireInteraction: false,
       silent: !this.settings.sound, vibrate: this.settings.vibrate ? [200, 100, 200] : undefined
     };
     function merge(a, b) { const out = {}; for (const k in a) out[k] = a[k]; for (const k in b || {}) out[k] = b[k]; return out; }
@@ -230,9 +232,9 @@ class NotificationManager {
 
       if (existing) {
         // Ensure server has latest settings
-        await this.sendSubscriptionToServer(existing, tz, hhmm);
-        localStorage.setItem('pushEndpoint', existing.endpoint);
-        return existing;
+        const ok = await this.sendSubscriptionToServer(existing, tz, hhmm);
+        if (ok) localStorage.setItem('pushEndpoint', existing.endpoint);
+        return ok ? existing : null;
       }
 
       if (!VAPID_PUBLIC_KEY) {
@@ -246,12 +248,14 @@ class NotificationManager {
         applicationServerKey: appServerKey
       });
 
-      await this.sendSubscriptionToServer(subscription, tz, hhmm);
+      const ok = await this.sendSubscriptionToServer(subscription, tz, hhmm);
+      if (!ok) return null;
       localStorage.setItem('pushEndpoint', subscription.endpoint);
       console.log('Subscribed to push');
       return subscription;
     } catch (e) {
       console.error('subscribeToPush error:', e);
+      this.lastPushError = (e && e.message) || String(e);
       return null;
     }
   }
@@ -264,7 +268,7 @@ class NotificationManager {
       await fetch('/api/update-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint, timezone: tz, hhmm })
+        body: JSON.stringify({ endpoint, timezone: tz, hhmm, dueCounts: await this.computeDueCounts() })
       });
     } catch (e) {
       console.error('updateServerSettings error:', e);
@@ -293,17 +297,114 @@ class NotificationManager {
 
   async sendSubscriptionToServer(subscription, timezone, hhmm) {
     try {
-      await fetch('/api/subscribe', {
+      const res = await fetch('/api/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           subscription,
           timezone,
-          hhmm
+          hhmm,
+          dueCounts: await this.computeDueCounts()
         })
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        this.lastPushError = 'Server: ' + (data.detail || data.error || res.status);
+        console.error('sendSubscriptionToServer failed:', this.lastPushError);
+        return false;
+      }
+      this.lastPushError = null;
+      return true;
     } catch (e) {
       console.error('sendSubscriptionToServer error:', e);
+      this.lastPushError = (e && e.message) || String(e);
+      return false;
+    }
+  }
+
+  // Number of reviews due per local day for the next ~4 months, e.g.
+  // { "2026-12-21": 2 }. The server uses this to only send a reminder on days
+  // that actually have something to review, with the right count.
+  async computeDueCounts() {
+    const mod = await import('../stores/videoStore');
+    const videos = mod.videoStore.videos || [];
+    const pad = (n) => (n < 10 ? '0' : '') + n;
+    const key = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const horizon = new Date(today); horizon.setDate(horizon.getDate() + 120);
+    const counts = {};
+    const add = (d) => {
+      const day = new Date(d); day.setHours(0, 0, 0, 0);
+      if (day < today || day > horizon) return;
+      const k = key(day);
+      counts[k] = (counts[k] || 0) + 1;
+    };
+    videos.forEach(function(video) {
+      if (video.isActive && video.reminders) {
+        video.reminders.forEach(function(r) { if (!r.completed) add(new Date(r.date)); });
+      }
+      if (video.repeatMonthly && video.repeatMonthly.lastDate) {
+        const next = new Date(video.repeatMonthly.lastDate);
+        for (let i = 0; i < 5; i++) { next.setMonth(next.getMonth() + 1); add(next); }
+      }
+    });
+    return counts;
+  }
+
+  // Keep the server in step with this device: reminder time, timezone and
+  // which days have reviews. Re-subscribes if the server lost this device.
+  async syncPushState() {
+    if (!this.settings.enabled || this.permission !== 'granted') return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    const endpoint = localStorage.getItem('pushEndpoint');
+    if (!endpoint) { await this.subscribeToPush(this.settings.time); return; }
+    try {
+      const res = await fetch('/api/update-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint,
+          timezone: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC',
+          hhmm: this.settings.time,
+          dueCounts: await this.computeDueCounts()
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.found === false) {
+        localStorage.removeItem('pushEndpoint');
+        await this.subscribeToPush(this.settings.time);
+      }
+    } catch (e) {
+      console.log('syncPushState skipped:', e && e.message);
+    }
+  }
+
+  // Called after every data change; waits a moment so bursts of edits send once.
+  scheduleSyncPushState() {
+    clearTimeout(this._syncTimer);
+    this._syncTimer = setTimeout(() => this.syncPushState(), 2000);
+  }
+
+  // Ask the server to push to this device right now (tests the full path).
+  async sendServerTestPush() {
+    let endpoint = localStorage.getItem('pushEndpoint');
+    if (!endpoint) {
+      const sub = await this.subscribeToPush(this.settings.time);
+      if (!sub) return { ok: false, error: this.lastPushError || 'Could not subscribe this device for push.' };
+      endpoint = sub.endpoint;
+    }
+    try {
+      const res = await fetch('/api/test-push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return { ok: true };
+      if (res.status === 404) localStorage.removeItem('pushEndpoint');
+      return { ok: false, error: data.detail || data.error || ('HTTP ' + res.status) };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || String(e) };
     }
   }
 
@@ -438,3 +539,4 @@ export const updateNotificationPermission = () => notificationManager.updatePerm
 export const subscribeToPush = (time) => notificationManager.subscribeToPush(time);
 export const unsubscribeFromPush = () => notificationManager.unsubscribeFromPush();
 export const updateServerSettings = (time) => notificationManager.updateServerSettings(time);
+export const sendServerTestPush = () => notificationManager.sendServerTestPush();

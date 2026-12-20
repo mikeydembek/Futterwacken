@@ -27,13 +27,24 @@
       <p class="text-muted">To enable them, check your browser or system settings.</p>
     </div>
     
-    <button 
-      v-else-if="permissionStatus === 'granted'"
-      @click="testNotification"
-      class="btn btn-secondary"
-    >
-      Send Test Notification
-    </button>
+    <template v-else-if="permissionStatus === 'granted'">
+      <button 
+        @click="testNotification"
+        class="btn btn-secondary"
+      >
+        Send Test Notification
+      </button>
+      <button 
+        @click="testServerPush"
+        :disabled="serverTestRunning"
+        class="btn btn-secondary"
+      >
+        {{ serverTestRunning ? 'Sending…' : 'Test Reminder From Server' }}
+      </button>
+      <p v-if="serverTestResult" :class="['server-test-result', serverTestOk ? 'ok' : 'error']">
+        {{ serverTestResult }}
+      </p>
+    </template>
   </div>
 
   <div v-if="permissionStatus === 'granted'" class="settings-card">
@@ -87,7 +98,8 @@ import {
   notificationManager,
   subscribeToPush,
   unsubscribeFromPush,
-  updateServerSettings
+  updateServerSettings,
+  sendServerTestPush
 } from '../utils/notifications';
 
 export default {
@@ -103,7 +115,10 @@ export default {
       },
       browserWarning: '',
       isIOS: false,
-      isStandalone: false
+      isStandalone: false,
+      serverTestRunning: false,
+      serverTestResult: '',
+      serverTestOk: false
     };
   },
   computed: {
@@ -172,6 +187,19 @@ export default {
     testNotification() {
       notificationManager.testNotification();
     },
+
+    // Sends a real push from the server. If this arrives, daily reminders
+    // will too (they come the same way), even with the app closed.
+    async testServerPush() {
+      this.serverTestRunning = true;
+      this.serverTestResult = '';
+      const result = await sendServerTestPush();
+      this.serverTestRunning = false;
+      this.serverTestOk = result.ok;
+      this.serverTestResult = result.ok
+        ? 'Sent. It should appear in a few seconds. Try it with the app closed too.'
+        : 'Failed: ' + result.error;
+    },
     
     updatePermissionStatus() {
       if ('Notification' in window) {
@@ -224,4 +252,7 @@ input[type="checkbox"]:checked { background: var(--accent-primary); }
 input[type="checkbox"]::after { content: ''; position: absolute; width: 20px; height: 20px; border-radius: 50%; background: white; top: 2px; left: 2px; transition: transform 0.3s; }
 input[type="checkbox"]:checked::after { transform: translateX(24px); }
 .btn { width: 100%; margin-top: var(--space-md); }
+.server-test-result { margin-top: var(--space-sm); text-align: center; font-size: 14px; }
+.server-test-result.ok { color: var(--accent-success); }
+.server-test-result.error { color: var(--accent-danger); }
 </style>

@@ -137,6 +137,7 @@ methods: {
   async onForeground() {
     await this.syncVideosToSW();
     await notificationManager.checkForNotifications();
+    notificationManager.syncPushState();
   },
 
   // Visibility handler to detect returning to app

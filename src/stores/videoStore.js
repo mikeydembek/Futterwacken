@@ -177,6 +177,10 @@ export const videoStore = reactive({
   // Save to localStorage
   saveToStorage() {
     localStorage.setItem('videos', JSON.stringify(this.videos));
+    // Tell the push server which days now have reviews due
+    import('../utils/notifications')
+      .then(function(mod) { mod.notificationManager.scheduleSyncPushState(); })
+      .catch(function() {});
   },
   
   // Delete a video
