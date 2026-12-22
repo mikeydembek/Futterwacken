@@ -66,28 +66,6 @@
           <p v-if="reminder.notes" class="video-notes clamp-2">
             {{ reminder.notes }}
           </p>
-
-          <!-- Day 42 decision -->
-          <div
-            v-if="
-              reminder.currentReminder &&
-              reminder.currentReminder.day === 42 &&
-              reminder.currentReminder.completed &&
-              showDay42Decision[reminder.id]
-            "
-            class="day42-decision"
-          >
-            <p class="decision-title">🎯 You've completed the initial learning cycle!</p>
-            <p class="text-muted">Would you like to review this video monthly?</p>
-            <div class="decision-buttons">
-              <button class="btn btn-primary" @click="setDay42Decision(reminder.id, true)">
-                📅 Review Monthly
-              </button>
-              <button class="btn btn-secondary" @click="setDay42Decision(reminder.id, false)">
-                ✅ Complete
-              </button>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -166,7 +144,6 @@ name: 'TodayReminders',
 components: { VideoPlayer },
 data() {
   return {
-    showDay42Decision: {},
     selectedVideo: null,
     isPlayerOpen: false
   };
@@ -192,13 +169,13 @@ computed: {
 methods: {
   getReminderDayText(reminder) {
     if (!reminder) return '';
-    if (reminder.day === 'Monthly') return '📅 Monthly Review';
+    if (reminder.isRepeat) return `Day ${reminder.day} - Monthly Review`;
     const dayText = {
       1: 'Day 1 - Initial',
       2: 'Day 2 - First Review',
       5: 'Day 5 - Reinforcement',
       12: 'Day 12 - Consolidation',
-      42: 'Day 42 - Final Review'
+      42: 'Day 42 - Monthly Review'
     };
     return dayText[reminder.day] || `Day ${reminder.day}`;
   },
@@ -217,16 +194,7 @@ methods: {
   },
   handleToggleWatched(reminder) {
     if (!videoStore.toggleWatched) return;
-    const isNowCompleted = videoStore.toggleWatched(reminder.id, reminder.reminderIndex);
-    if (reminder.currentReminder) {
-      this.showDay42Decision[reminder.id] = reminder.currentReminder.day === 42 && isNowCompleted;
-    }
-    this.$forceUpdate();
-  },
-  setDay42Decision(videoId, repeatMonthly) {
-    if (!videoStore.setDay42Decision) return;
-    videoStore.setDay42Decision(videoId, repeatMonthly);
-    this.showDay42Decision[videoId] = false;
+    videoStore.toggleWatched(reminder.id, reminder.reminderIndex);
     this.$forceUpdate();
   }
 }
@@ -463,20 +431,6 @@ display: -webkit-box;
 -webkit-line-clamp: 2;
 -webkit-box-orient: vertical;
 overflow: hidden;
-}
-
-/* Day 42 decision panel */
-.day42-decision {
-margin-top: var(--space-md);
-padding: var(--space-md);
-background: var(--bg-tertiary);
-border-radius: var(--radius-md);
-}
-.decision-title { font-weight: 600; margin-bottom: var(--space-sm); }
-.decision-buttons {
-display: flex;
-gap: var(--space-sm);
-margin-top: var(--space-md);
 }
 
 /* Empty state */

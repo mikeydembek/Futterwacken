@@ -13,7 +13,8 @@
       <li>Day 2: First review</li>
       <li>Day 5: Reinforcement</li>
       <li>Day 12: Consolidation</li>
-      <li>Day 42: Final review</li>
+      <li>Day 42: Monthly review</li>
+      <li>Then every 30 days, until you choose "Don't show again" when editing the video</li>
     </ul>
   </div>
 

@@ -1,5 +1,6 @@
 // This file manages all our video data - like a smart filing cabinet
 import { reactive } from 'vue';
+import { getReviewsOn, toggleReview } from '../utils/schedule';
 
 // Create our data store
 export const videoStore = reactive({
@@ -39,7 +40,9 @@ export const videoStore = reactive({
         { day: 42, date: this.getDateForDay(41), completed: false }
       ],
       
-      repeatMonthly: null,
+      // Finished 30-day repeats after day 42 (see utils/schedule.js)
+      completedRepeats: [],
+      // false = "Don't show again"
       isActive: true
     };
     
@@ -49,7 +52,7 @@ export const videoStore = reactive({
     return video;
   },
 
-  // Update title, notes and/or url for a video
+  // Update title, notes, url and/or isActive for a video
   updateVideoFields(id, fields) {
     const v = this.videos.find(function(x) { return x.id === id; });
     if (!v) return false;
@@ -62,6 +65,9 @@ export const videoStore = reactive({
       }
       if (Object.prototype.hasOwnProperty.call(fields, 'url') && fields.url !== undefined) {
         v.url = fields.url;
+      }
+      if (typeof fields.isActive === 'boolean') {
+        v.isActive = fields.isActive;
       }
       this.saveToStorage();
       return true;
@@ -80,62 +86,22 @@ export const videoStore = reactive({
   // Get videos that need review today
   getTodaysReminders() {
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
     const reminders = [];
     
     this.videos.forEach(function(video) {
-      if (!video.isActive) return;
-      
-      if (video.reminders) {
-        video.reminders.forEach(function(reminder, index) {
-          const reminderDate = new Date(reminder.date);
-          reminderDate.setHours(0, 0, 0, 0);
-          
-          if (reminderDate.getTime() === today.getTime()) {
-            reminders.push(assign({}, video, {
-              currentReminder: reminder,
-              reminderIndex: index
-            }));
-          }
-        });
-      }
-      
-      if (video.repeatMonthly) {
-        const lastDate = new Date(video.repeatMonthly.lastDate);
-        const nextMonthly = new Date(lastDate);
-        nextMonthly.setMonth(nextMonthly.getMonth() + 1);
-        nextMonthly.setHours(0, 0, 0, 0);
-        
-        if (nextMonthly.getTime() === today.getTime()) {
-          reminders.push(assign({}, video, {
-            currentReminder: { 
-              day: 'Monthly', 
-              date: nextMonthly.toISOString(), 
-              completed: false 
-            },
-            reminderIndex: -1
-          }));
-        }
-      }
+      getReviewsOn(video, today).forEach(function(review) {
+        reminders.push(Object.assign({}, video, {
+          currentReminder: review.reminder,
+          reminderIndex: review.reminderIndex
+        }));
+      });
     });
     
     reminders.sort(function(a, b) {
-      if (a.currentReminder.completed === b.currentReminder.completed) {
-        return 0;
-      }
-      return a.currentReminder.completed ? 1 : -1;
+      return Number(a.currentReminder.completed) - Number(b.currentReminder.completed);
     });
     
     return reminders;
-
-    function assign(target) {
-      for (var i = 1; i < arguments.length; i++) {
-        var src = arguments[i];
-        for (var k in src) { target[k] = src[k]; }
-      }
-      return target;
-    }
   },
   
   // Toggle watched status
@@ -143,38 +109,9 @@ export const videoStore = reactive({
     const video = this.videos.find(function(v) { return v.id === videoId; });
     if (!video) return false;
     
-    if (reminderIndex === -1) {
-      video.repeatMonthly.lastDate = new Date().toISOString();
-      this.saveToStorage();
-      return true;
-    } else {
-      video.reminders[reminderIndex].completed = !video.reminders[reminderIndex].completed;
-      
-      if (video.reminders[reminderIndex].day === 42 && !video.reminders[reminderIndex].completed) {
-        video.repeatMonthly = null;
-        video.isActive = true;
-      }
-      
-      this.saveToStorage();
-      return video.reminders[reminderIndex].completed;
-    }
-  },
-  
-  // Set decision for day 42
-  setDay42Decision(videoId, repeatMonthly) {
-    const video = this.videos.find(function(v) { return v.id === videoId; });
-    if (!video) return;
-    
-    if (repeatMonthly) {
-      video.repeatMonthly = {
-        startDate: new Date().toISOString(),
-        lastDate: new Date().toISOString()
-      };
-    } else {
-      video.isActive = false;
-    }
-    
+    const isCompleted = toggleReview(video, reminderIndex);
     this.saveToStorage();
+    return isCompleted;
   },
   
   // Save to localStorage
@@ -207,21 +144,6 @@ export const videoStore = reactive({
     return this.videos;
   },
   
-  // Get active videos only
-  getActiveVideos() {
-    return this.videos.filter(function(v) { return v.isActive; });
-  },
-  
-  // Get completed videos
-  getCompletedVideos() {
-    return this.videos.filter(function(v) { return !v.isActive && !v.repeatMonthly; });
-  },
-  
-  // Get videos on monthly repeat
-  getMonthlyVideos() {
-    return this.videos.filter(function(v) { return v.repeatMonthly !== null; });
-  },
-  
   // Clear all data
   clearAllData() {
     this.videos = [];
@@ -247,72 +169,5 @@ export const videoStore = reactive({
   // Export videos
   exportVideos() {
     return JSON.stringify(this.videos, null, 2);
-  },
-  
-  // Compatibility methods for other components
-  getUpcomingReminders() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const reminders = [];
-    
-    this.videos.forEach(function(video) {
-      if (!video.isActive && !video.repeatMonthly) return;
-      
-      if (video.reminders) {
-        video.reminders.forEach(function(reminder, index) {
-          const reminderDate = new Date(reminder.date);
-          reminderDate.setHours(0, 0, 0, 0);
-          if (reminderDate > today) {
-            reminders.push(assign({}, video, {
-              currentReminder: reminder,
-              reminderIndex: index
-            }));
-          }
-        });
-      }
-    });
-    
-    return reminders;
-
-    function assign(target) {
-      for (var i = 1; i < arguments.length; i++) {
-        var src = arguments[i];
-        for (var k in src) { target[k] = src[k]; }
-      }
-      return target;
-    }
-  },
-  
-  getPastReminders() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const reminders = [];
-    
-    this.videos.forEach(function(video) {
-      if (!video.isActive && !video.repeatMonthly) return;
-      
-      if (video.reminders) {
-        video.reminders.forEach(function(reminder, index) {
-          const reminderDate = new Date(reminder.date);
-          reminderDate.setHours(0, 0, 0, 0);
-          if (reminderDate < today && !reminder.completed) {
-            reminders.push(assign({}, video, {
-              currentReminder: reminder,
-              reminderIndex: index
-            }));
-          }
-        });
-      }
-    });
-    
-    return reminders;
-
-    function assign(target) {
-      for (var i = 1; i < arguments.length; i++) {
-        var src = arguments[i];
-        for (var k in src) { target[k] = src[k]; }
-      }
-      return target;
-    }
   }
 });
