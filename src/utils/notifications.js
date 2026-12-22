@@ -118,7 +118,7 @@ class NotificationManager {
           isFileUpload: video.isFileUpload || false, fileName: video.fileName || null,
           fileSize: video.fileSize || null, fileType: video.fileType || null,
           dateAdded: video.dateAdded, reminders: video.reminders || [],
-          repeatMonthly: video.repeatMonthly || null, isActive: (video.isActive !== undefined) ? video.isActive : true
+          completedRepeats: video.completedRepeats || [], isActive: (video.isActive !== undefined) ? video.isActive : true
         };
       });
 

@@ -81,7 +81,11 @@
             </div>
           </div>
 
-          <span class="status-badge" :class="getStatusClass(rem)">
+          <span
+            v-if="getStatusText(rem)"
+            class="status-badge"
+            :class="rem.currentReminder.completed ? 'status-done' : 'status-pending'"
+          >
             {{ getStatusText(rem) }}
           </span>
 
@@ -162,6 +166,14 @@
             maxlength="500"
           ></textarea>
         </div>
+
+        <label class="stop-row">
+          <input type="checkbox" class="stop-checkbox" v-model="editDraftStopped" />
+          <span>
+            <span class="stop-title">Don't show again</span>
+            <span class="stop-hint">Stops all reviews of this video. It stays in All Videos, where you can turn this off.</span>
+          </span>
+        </label>
       </div>
 
       <div class="modal-actions">
@@ -183,6 +195,7 @@
 
 <script>
 import { videoStore } from '../stores/videoStore';
+import { getReviewsOn, isStopped } from '../utils/schedule';
 import VideoPlayer from '../components/VideoPlayer.vue';
 
 export default {
@@ -200,6 +213,7 @@ data() {
     editingVideoId: null,
     editDraftTitle: '',
     editDraftNotes: '',
+    editDraftStopped: false,
 
     // player
     playingVideo: null,
@@ -302,74 +316,32 @@ methods: {
   },
   getRemindersForDate(date) {
     const reminders = [];
-    const start = new Date(date); start.setHours(0, 0, 0, 0);
-    const end = new Date(date); end.setHours(23, 59, 59, 999);
-
-    if (!videoStore || !videoStore.videos) return reminders;
-
-    videoStore.videos.forEach(function(video) {
-      if (!video.isActive && !video.repeatMonthly) return;
-
-      if (video.reminders) {
-        video.reminders.forEach(function(rem, idx) {
-          const rDate = new Date(rem.date);
-          if (rDate >= start && rDate <= end) {
-            reminders.push(assign({}, video, { currentReminder: rem, reminderIndex: idx }));
-          }
-        });
-      }
-
-      if (video.repeatMonthly) {
-        const last = new Date(video.repeatMonthly.lastDate || video.dateAdded || new Date());
-        for (let i = 1; i <= 6; i++) {
-          const occ = new Date(last);
-          occ.setMonth(occ.getMonth() + i);
-          occ.setHours(0, 0, 0, 0);
-          if (occ >= start && occ <= end) {
-            reminders.push(assign({}, video, {
-              currentReminder: { day: 'Monthly', date: occ.toISOString(), completed: false },
-              reminderIndex: -1
-            }));
-            break;
-          }
-        }
-      }
+    (videoStore.videos || []).forEach(function(video) {
+      getReviewsOn(video, date).forEach(function(review) {
+        reminders.push(Object.assign({}, video, {
+          currentReminder: review.reminder,
+          reminderIndex: review.reminderIndex
+        }));
+      });
     });
-
     return reminders;
-
-    function assign(target) {
-      for (var i = 1; i < arguments.length; i++) {
-        var src = arguments[i];
-        for (var k in src) { target[k] = src[k]; }
-      }
-      return target;
-    }
   },
-  getDotClass(reminder) {
-    if (reminder.currentReminder && reminder.currentReminder.completed) return 'dot-done';
-    const date = new Date(reminder.currentReminder && reminder.currentReminder.date);
+  isPast(rem) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    if (date < today) return 'dot-overdue';
-    return 'dot-pending';
+    return new Date(rem.currentReminder.date) < today;
   },
-  getStatusClass(rem) {
-    if (rem.currentReminder && rem.currentReminder.completed) return 'status-done';
-    const d = new Date(rem.currentReminder && rem.currentReminder.date);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    return d < today ? 'status-overdue' : 'status-pending';
+  getDotClass(rem) {
+    if (rem.currentReminder.completed) return 'dot-done';
+    return this.isPast(rem) ? 'dot-past' : 'dot-pending';
   },
+  // Past reviews that weren't ticked get no label
   getStatusText(rem) {
-    if (rem.currentReminder && rem.currentReminder.completed) return 'Done';
-    const d = new Date(rem.currentReminder && rem.currentReminder.date);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    return d < today ? 'Overdue' : 'Pending';
+    if (rem.currentReminder.completed) return 'Done';
+    return this.isPast(rem) ? '' : 'Pending';
   },
   getReminderDayText(reminder) {
     if (!reminder) return '';
-    if (reminder.day === 'Monthly') return 'Monthly';
-    const map = { 1: 'Day 1', 2: 'Day 2', 5: 'Day 5', 12: 'Day 12', 42: 'Day 42' };
-    return map[reminder.day] || ('Day ' + reminder.day);
+    return 'Day ' + reminder.day;
   },
 
   openPlayer(rem) {
@@ -386,6 +358,7 @@ methods: {
     this.editingVideoId = rem.id;
     this.editDraftTitle = rem.title || '';
     this.editDraftNotes = rem.notes || '';
+    this.editDraftStopped = isStopped(rem);
     this.showEditModal = true;
     try { document.body.style.overflow = 'hidden'; } catch (_) {}
   },
@@ -396,17 +369,19 @@ methods: {
     this.editingVideoId = null;
     this.editDraftTitle = '';
     this.editDraftNotes = '';
+    this.editDraftStopped = false;
     try { document.body.style.overflow = ''; } catch (_) {}
   },
 
-  // NEW: save edits (title/notes only)
+  // NEW: save edits (title, notes, "Don't show again")
   async saveEdit() {
     if (!this.editDraftTitle) return;
     try {
       const ok = videoStore.updateVideoFields
         ? videoStore.updateVideoFields(this.editingVideoId, {
             title: this.editDraftTitle,
-            notes: this.editDraftNotes
+            notes: this.editDraftNotes,
+            isActive: !this.editDraftStopped
           })
         : false;
       if (!ok) {
@@ -560,7 +535,7 @@ border-radius: 50%;
 background: var(--accent-primary);
 }
 .dot.dot-done { background: var(--accent-success); }
-.dot.dot-overdue { background: var(--accent-danger); }
+.dot.dot-past { background: var(--text-secondary); }
 .dot.dot-pending { background: var(--accent-primary); }
 .more {
 font-size: 10px;
@@ -660,10 +635,6 @@ white-space: nowrap;
 .status-done {
 color: var(--accent-success);
 background: rgba(16, 185, 129, 0.15);
-}
-.status-overdue {
-color: var(--accent-danger);
-background: rgba(244, 67, 54, 0.15);
 }
 .status-pending {
 color: var(--accent-primary);
@@ -773,6 +744,31 @@ border-radius: 16px;
 resize: vertical;
 }
 .input:focus { border-color: var(--accent-primary); outline: none; }
+
+/* "Don't show again" option */
+.stop-row {
+display: flex;
+align-items: center;
+gap: 12px;
+cursor: pointer;
+}
+.stop-checkbox {
+width: 22px;
+height: 22px;
+flex-shrink: 0;
+accent-color: var(--accent-primary);
+}
+.stop-title {
+display: block;
+font-size: 14px;
+font-weight: 600;
+color: var(--text-primary);
+}
+.stop-hint {
+display: block;
+font-size: 12px;
+color: var(--text-secondary);
+}
 
 .modal-actions {
 display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm);
