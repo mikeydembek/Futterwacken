@@ -49,7 +49,7 @@ export const videoStore = reactive({
     return video;
   },
 
-  // NEW: Update only title and/or notes for a video
+  // Update title, notes and/or url for a video
   updateVideoFields(id, fields) {
     const v = this.videos.find(function(x) { return x.id === id; });
     if (!v) return false;
@@ -59,6 +59,9 @@ export const videoStore = reactive({
       }
       if (Object.prototype.hasOwnProperty.call(fields, 'notes') && fields.notes !== undefined) {
         v.notes = fields.notes;
+      }
+      if (Object.prototype.hasOwnProperty.call(fields, 'url') && fields.url !== undefined) {
+        v.url = fields.url;
       }
       this.saveToStorage();
       return true;

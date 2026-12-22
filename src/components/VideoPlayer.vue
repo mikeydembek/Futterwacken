@@ -108,7 +108,7 @@
       >
         {{ isFullscreen ? '↙️ Exit Fullscreen' : '🔳 Fullscreen' }}
       </button>
-      <button @click="markWatchedAndClose" class="btn btn-primary">
+      <button v-if="showMarkWatched" @click="markWatchedAndClose" class="btn btn-primary">
         ✓ Mark as Watched
       </button>
     </div><!-- Close modal-footer -->
@@ -130,6 +130,11 @@ props: {
   isOpen: {
     type: Boolean,
     default: false
+  },
+  // Hide "Mark as Watched" when there is no review to mark (e.g. from the video list)
+  showMarkWatched: {
+    type: Boolean,
+    default: true
   }
 },
 data() {

@@ -20,28 +20,144 @@
       </button>
     </div>
 
-    <!-- Recent videos -->
-    <div v-if="recentVideos.length" class="recent-section">
-      <!-- Separator line -->
+    <!-- All videos -->
+    <div class="library-section">
       <div class="separator"></div>
 
-      <!-- Title, now white and on the left -->
-      <div class="recent-title">Recently Added</div>
+      <div class="library-header">
+        <div class="library-title">All Videos</div>
+        <div class="library-count">{{ filteredVideos.length }}<template v-if="searchQuery"> of {{ allVideos.length }}</template></div>
+      </div>
 
-      <div v-for="v in recentVideos" :key="v.id" class="recent-card">
-        <div class="item-center">
-          <div class="item-title">{{ v.title }}</div>
-          <div class="mini-info">
-            <span class="meta-pill small">
-              <span class="meta-dot" :class="v.isFileUpload ? 'dot-file' : 'dot-link'"></span>
-              {{ v.isFileUpload ? 'Uploaded' : 'Link' }}
-            </span>
-            <span class="mini-badge">{{ timeAgo(v.dateAdded) }}</span>
+      <!-- Search -->
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          class="search-input"
+          type="search"
+          v-model="searchQuery"
+          placeholder="Search videos"
+          aria-label="Search videos"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" aria-label="Clear search">✕</button>
+      </div>
+
+      <div v-if="allVideos.length === 0" class="library-empty">
+        No videos yet. Add one above.
+      </div>
+      <div v-else-if="filteredVideos.length === 0" class="library-empty">
+        No videos match "{{ searchQuery }}"
+      </div>
+
+      <div v-else class="video-list">
+        <div v-for="v in filteredVideos" :key="v.id" class="video-row">
+          <!-- Watch -->
+          <button class="play-btn" @click="openPlayer(v)" aria-label="Watch video" title="Watch">
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+
+          <div class="item-center">
+            <div class="item-title">{{ v.title }}</div>
+            <div class="mini-info">
+              <span class="meta-pill small">
+                <span class="meta-dot" :class="v.isFileUpload ? 'dot-file' : 'dot-link'"></span>
+                {{ v.isFileUpload ? 'Uploaded' : 'Link' }}
+              </span>
+              <span class="mini-badge">{{ nextReviewText(v) }}</span>
+            </div>
           </div>
+
+          <!-- Edit -->
+          <button class="icon-btn edit-btn" @click="openEdit(v)" aria-label="Edit video" title="Edit">
+            <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 21h4l11.5-11.5a2.121 2.121 0 0 0 0-3l-1-1a2.121 2.121 0 0 0-3 0L3 16v5z" />
+              <path d="M14 7l3 3" />
+            </svg>
+          </button>
+
+          <!-- Delete -->
+          <button class="icon-btn delete-btn" @click="confirmDelete(v)" aria-label="Delete video" title="Delete">
+            <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+            </svg>
+          </button>
         </div>
       </div>
     </div>
   </div>
+
+  <!-- Edit Modal -->
+  <div v-if="showEditModal" class="modal-overlay" @click="closeEdit">
+    <div class="modal-content" @click.stop>
+      <div class="modal-header">
+        <h2 class="modal-title">Edit Video</h2>
+        <button class="modal-close" @click="closeEdit" aria-label="Close">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="label" for="lib-edit-title">Title</label>
+          <input
+            id="lib-edit-title"
+            class="input"
+            type="text"
+            v-model="editDraftTitle"
+            maxlength="100"
+            placeholder="Video title"
+          />
+        </div>
+
+        <div v-if="editingVideo && !editingVideo.isFileUpload" class="form-row">
+          <label class="label" for="lib-edit-url">Video URL</label>
+          <input
+            id="lib-edit-url"
+            class="input"
+            type="url"
+            v-model="editDraftUrl"
+            placeholder="https://youtube.com/watch?v=..."
+          />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="lib-edit-notes">Notes</label>
+          <textarea
+            id="lib-edit-notes"
+            class="input textarea"
+            rows="4"
+            v-model="editDraftNotes"
+            maxlength="500"
+            placeholder="Add short notes..."
+          />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-secondary w-full" @click="closeEdit">Cancel</button>
+        <button class="btn btn-primary w-full" :disabled="!canSaveEdit" @click="saveEdit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video Player -->
+  <VideoPlayer
+    :video="playingVideo"
+    :is-open="isPlayerOpen"
+    :show-mark-watched="false"
+    @close="closePlayer"
+  />
 
   <!-- Modal -->
   <div v-if="showModal" class="modal-overlay" @click="closeModal">
@@ -122,9 +238,11 @@
 <script>
 import { videoStore } from '../stores/videoStore';
 import { videoFileStorage } from '../utils/videoStorage';
+import VideoPlayer from '../components/VideoPlayer.vue';
 
 export default {
 name: 'AddVideo',
+components: { VideoPlayer },
 data() {
   return {
     // modal
@@ -141,8 +259,19 @@ data() {
     errorMessage: '',
     successMessage: '',
 
-    // recent
-    recentVideos: []
+    // library list
+    searchQuery: '',
+
+    // edit modal
+    showEditModal: false,
+    editingVideo: null,
+    editDraftTitle: '',
+    editDraftUrl: '',
+    editDraftNotes: '',
+
+    // player
+    playingVideo: null,
+    isPlayerOpen: false
   };
 },
 computed: {
@@ -150,6 +279,26 @@ computed: {
     if (!this.videoTitle.trim()) return false;
     if (this.modalMode === 'url') return !!this.videoUrl.trim();
     return !!this.selectedFile;
+  },
+  // Every video, newest first
+  allVideos() {
+    return (videoStore.videos || []).slice().sort(function(a, b) {
+      return new Date(b.dateAdded || 0) - new Date(a.dateAdded || 0);
+    });
+  },
+  // Videos matching the search (title or notes, any order of words)
+  filteredVideos() {
+    const words = this.searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return this.allVideos;
+    return this.allVideos.filter(function(v) {
+      const text = ((v.title || '') + ' ' + (v.notes || '')).toLowerCase();
+      return words.every(function(w) { return text.indexOf(w) !== -1; });
+    });
+  },
+  canSaveEdit() {
+    if (!this.editDraftTitle.trim()) return false;
+    if (this.editingVideo && !this.editingVideo.isFileUpload) return !!this.editDraftUrl.trim();
+    return true;
   }
 },
 methods: {
@@ -221,7 +370,6 @@ methods: {
       await videoStore.addVideo(videoData);
 
       this.successMessage = 'Saved!';
-      this.loadRecent();
       this.resetForm();
       this.showModal = false;
       setTimeout(() => (this.successMessage = ''), 1200);
@@ -237,21 +385,76 @@ methods: {
     this.selectedFile = null;
     if (this.$refs.fileInput) this.$refs.fileInput.value = '';
   },
-  loadRecent() {
-    this.recentVideos = (videoStore.videos || []).slice(-3).reverse();
+  // Short status for a video: next review day, monthly, or finished
+  nextReviewText(v) {
+    const next = (v.reminders || []).find(function(r) { return !r.completed; });
+    if (next) {
+      const d = new Date(next.date);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const day = new Date(d); day.setHours(0, 0, 0, 0);
+      const diffDays = Math.round((day - today) / 86400000);
+      let when;
+      if (diffDays < 0) when = 'overdue';
+      else if (diffDays === 0) when = 'today';
+      else if (diffDays === 1) when = 'tomorrow';
+      else when = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return 'Day ' + next.day + ' · ' + when;
+    }
+    if (v.repeatMonthly) return 'Monthly';
+    return 'Finished';
   },
-  timeAgo(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    const diff = (Date.now() - d.getTime()) / 1000;
-    if (diff < 60) return 'just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)} hr ago`;
-    return d.toLocaleDateString();
+
+  // Player
+  openPlayer(v) {
+    this.playingVideo = v;
+    this.isPlayerOpen = true;
+  },
+  closePlayer() {
+    this.isPlayerOpen = false;
+    this.playingVideo = null;
+  },
+
+  // Edit
+  openEdit(v) {
+    this.editingVideo = v;
+    this.editDraftTitle = v.title || '';
+    this.editDraftUrl = v.url || '';
+    this.editDraftNotes = v.notes || '';
+    this.showEditModal = true;
+  },
+  closeEdit() {
+    this.showEditModal = false;
+    this.editingVideo = null;
+    this.editDraftTitle = '';
+    this.editDraftUrl = '';
+    this.editDraftNotes = '';
+  },
+  saveEdit() {
+    if (!this.canSaveEdit || !this.editingVideo) return;
+    const fields = {
+      title: this.editDraftTitle.trim(),
+      notes: this.editDraftNotes.trim()
+    };
+    if (!this.editingVideo.isFileUpload) fields.url = this.editDraftUrl.trim();
+    const ok = videoStore.updateVideoFields(this.editingVideo.id, fields);
+    if (!ok) {
+      alert('Could not update this video. Please try again.');
+      return;
+    }
+    this.closeEdit();
+  },
+
+  // Delete the whole video (details + any stored file)
+  async confirmDelete(v) {
+    const ok = window.confirm('Delete "' + v.title + '"? This removes it and its review schedule.');
+    if (!ok) return;
+    try {
+      await videoStore.deleteVideo(v.id);
+    } catch (e) {
+      console.error('Delete failed:', e);
+      alert('Failed to delete this video. Please try again.');
+    }
   }
-},
-mounted() {
-  this.loadRecent();
 }
 };
 </script>
@@ -265,8 +468,9 @@ padding-bottom: 80px;
 padding-inline: var(--space-md);
 padding-top: var(--space-md);
 background: #1F2937;
-display: grid;
-place-items: center;
+display: flex;
+justify-content: center;
+align-items: flex-start;
 }
 
 .content-wrapper {
@@ -323,8 +527,8 @@ font-weight: 600;
 text-align: center;
 }
 
-.recent-section {
-margin-top: var(--space-lg);
+.library-section {
+margin-top: var(--space-sm);
 }
 
 .separator {
@@ -334,20 +538,147 @@ background: #6B7280;
 margin-block: var(--space-lg);
 }
 
-.recent-title {
-font-size: 14px;
-font-weight: 600;
-color: #ffffff;
-text-align: left;
+.library-header {
+display: flex;
+justify-content: space-between;
+align-items: baseline;
 margin-bottom: var(--space-sm);
 }
 
-.recent-card {
+.library-title {
+font-size: 14px;
+font-weight: 600;
+color: #ffffff;
+}
+
+.library-count {
+font-size: 12px;
+color: var(--text-secondary);
+}
+
+.search-box {
+position: relative;
+display: flex;
+align-items: center;
+margin-bottom: var(--space-md);
+}
+
+.search-icon {
+position: absolute;
+left: 14px;
+width: 18px;
+height: 18px;
+fill: none;
+stroke: var(--text-secondary);
+stroke-width: 2;
+stroke-linecap: round;
+pointer-events: none;
+}
+
+.search-input {
+width: 100%;
+height: 44px;
+border-radius: var(--radius-full);
+background: var(--bg-tertiary);
+border: 1px solid transparent;
+color: var(--text-primary);
+padding: 0 40px 0 40px;
+font-size: 16px; /* 16px stops iPhone from zooming in */
+-webkit-appearance: none;
+appearance: none;
+}
+
+.search-input::-webkit-search-cancel-button { display: none; }
+
+.search-input:focus {
+border-color: var(--accent-primary);
+outline: none;
+}
+
+.search-clear {
+position: absolute;
+right: 6px;
+width: 32px;
+height: 32px;
+border-radius: 9999px;
+border: none;
+background: transparent;
+color: var(--text-secondary);
+cursor: pointer;
+display: grid;
+place-items: center;
+}
+
+.library-empty {
+text-align: center;
+font-size: 14px;
+color: var(--text-secondary);
+padding: var(--space-lg) 0;
+}
+
+.video-list {
+display: flex;
+flex-direction: column;
+gap: var(--space-sm);
+}
+
+.video-row {
+display: grid;
+grid-template-columns: 40px 1fr 36px 36px;
+align-items: center;
+gap: var(--space-sm);
 border-radius: 16px;
 border: 1px solid #6B7280;
 background: var(--bg-secondary);
-padding: var(--space-md);
-margin-bottom: var(--space-sm);
+padding: 10px;
+}
+
+.play-btn {
+width: 40px;
+height: 40px;
+border-radius: 9999px;
+border: none;
+background: var(--accent-primary);
+display: grid;
+place-items: center;
+padding: 0;
+cursor: pointer;
+transition: transform .1s ease;
+}
+
+.play-btn:active { transform: scale(0.95); }
+
+.icon-play {
+width: 22px;
+height: 22px;
+fill: #fff;
+}
+
+.icon-btn {
+width: 36px;
+height: 36px;
+display: grid;
+place-items: center;
+background: transparent;
+border: none;
+color: var(--text-secondary);
+border-radius: var(--radius-md);
+cursor: pointer;
+padding: 0;
+}
+
+.icon-btn:active { transform: scale(0.95); }
+.edit-btn:hover, .edit-btn:focus-visible { color: var(--accent-primary); }
+.delete-btn:hover, .delete-btn:focus-visible { color: var(--accent-danger); }
+
+.line-icon {
+width: 20px;
+height: 20px;
+fill: none;
+stroke: currentColor;
+stroke-width: 2;
+stroke-linecap: round;
+stroke-linejoin: round;
 }
 
 .item-center {
@@ -355,6 +686,7 @@ display: flex;
 flex-direction: column;
 align-items: center;
 gap: 2px;
+min-width: 0;
 }
 
 .item-title {
@@ -362,6 +694,7 @@ font-size: 14px;
 font-weight: 600;
 text-align: center;
 color: var(--text-primary);
+overflow-wrap: anywhere;
 }
 
 .mini-info {
