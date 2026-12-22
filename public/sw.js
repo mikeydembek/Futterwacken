@@ -182,17 +182,18 @@ function getTodaysReminders(videos) {
         }
       });
     }
-    if (video.repeatMonthly) {
-      const lastDate = new Date(video.repeatMonthly.lastDate);
-      const nextMonthly = new Date(lastDate);
-      nextMonthly.setMonth(nextMonthly.getMonth() + 1);
-      nextMonthly.setHours(0, 0, 0, 0);
-      if (nextMonthly.getTime() === todayTime) {
+    // After the last fixed day, repeat every 30 days (same rule as src/utils/schedule.js)
+    const last = (video.reminders || [])[(video.reminders || []).length - 1];
+    if (last) {
+      const lastDay = new Date(last.date);
+      lastDay.setHours(0, 0, 0, 0);
+      const daysAfter = Math.round((todayTime - lastDay.getTime()) / 86400000);
+      if (daysAfter > 0 && daysAfter % 30 === 0) {
         reminders.push({
           videoId: video.id,
           title: video.title,
-          day: 'Monthly',
-          completed: false
+          day: last.day + daysAfter,
+          completed: (video.completedRepeats || []).includes(daysAfter / 30)
         });
       }
     }

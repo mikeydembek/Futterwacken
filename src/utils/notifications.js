@@ -120,7 +120,7 @@ class NotificationManager {
           isFileUpload: video.isFileUpload || false, fileName: video.fileName || null,
           fileSize: video.fileSize || null, fileType: video.fileType || null,
           dateAdded: video.dateAdded, reminders: video.reminders || [],
-          repeatMonthly: video.repeatMonthly || null, isActive: (video.isActive !== undefined) ? video.isActive : true
+          completedRepeats: video.completedRepeats || [], isActive: (video.isActive !== undefined) ? video.isActive : true
         };
       });
 
@@ -326,28 +326,24 @@ class NotificationManager {
   // { "2026-12-21": 2 }. The server uses this to only send a reminder on days
   // that actually have something to review, with the right count.
   async computeDueCounts() {
-    const mod = await import('../stores/videoStore');
-    const videos = mod.videoStore.videos || [];
+    const storeMod = await import('../stores/videoStore');
+    const scheduleMod = await import('./schedule');
+    const videos = storeMod.videoStore.videos || [];
     const pad = (n) => (n < 10 ? '0' : '') + n;
-    const key = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const horizon = new Date(today); horizon.setDate(horizon.getDate() + 120);
     const counts = {};
-    const add = (d) => {
-      const day = new Date(d); day.setHours(0, 0, 0, 0);
-      if (day < today || day > horizon) return;
-      const k = key(day);
-      counts[k] = (counts[k] || 0) + 1;
-    };
-    videos.forEach(function(video) {
-      if (video.isActive && video.reminders) {
-        video.reminders.forEach(function(r) { if (!r.completed) add(new Date(r.date)); });
+    const day = new Date(); day.setHours(12, 0, 0, 0);
+    for (let i = 0; i <= 120; i++) {
+      let count = 0;
+      videos.forEach(function(video) {
+        scheduleMod.getReviewsOn(video, day).forEach(function(r) {
+          if (!r.reminder.completed) count++;
+        });
+      });
+      if (count > 0) {
+        counts[day.getFullYear() + '-' + pad(day.getMonth() + 1) + '-' + pad(day.getDate())] = count;
       }
-      if (video.repeatMonthly && video.repeatMonthly.lastDate) {
-        const next = new Date(video.repeatMonthly.lastDate);
-        for (let i = 0; i < 5; i++) { next.setMonth(next.getMonth() + 1); add(next); }
-      }
-    });
+      day.setDate(day.getDate() + 1);
+    }
     return counts;
   }
 

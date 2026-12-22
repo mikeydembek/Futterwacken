@@ -116,7 +116,7 @@ methods: {
           fileType: v.fileType || null,
           dateAdded: v.dateAdded,
           reminders: v.reminders || [],
-          repeatMonthly: v.repeatMonthly || null,
+          completedRepeats: v.completedRepeats || [],
           isActive: (v.isActive !== undefined) ? v.isActive : true
         };
       });

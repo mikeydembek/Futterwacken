@@ -142,6 +142,14 @@
             placeholder="Add short notes..."
           />
         </div>
+
+        <label class="stop-row">
+          <input type="checkbox" class="stop-checkbox" v-model="editDraftStopped" />
+          <span>
+            <span class="stop-title">Don't show again</span>
+            <span class="stop-hint">Stops all reviews of this video. It stays in All Videos, where you can turn this off.</span>
+          </span>
+        </label>
       </div>
 
       <div class="modal-actions">
@@ -237,6 +245,7 @@
 
 <script>
 import { videoStore } from '../stores/videoStore';
+import { getNextReview, isStopped } from '../utils/schedule';
 import { videoFileStorage } from '../utils/videoStorage';
 import VideoPlayer from '../components/VideoPlayer.vue';
 
@@ -268,6 +277,7 @@ data() {
     editDraftTitle: '',
     editDraftUrl: '',
     editDraftNotes: '',
+    editDraftStopped: false,
 
     // player
     playingVideo: null,
@@ -385,23 +395,18 @@ methods: {
     this.selectedFile = null;
     if (this.$refs.fileInput) this.$refs.fileInput.value = '';
   },
-  // Short status for a video: next review day, monthly, or finished
+  // Short status for a video: its next review day, or that reviews are off
   nextReviewText(v) {
-    const next = (v.reminders || []).find(function(r) { return !r.completed; });
-    if (next) {
-      const d = new Date(next.date);
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      const day = new Date(d); day.setHours(0, 0, 0, 0);
-      const diffDays = Math.round((day - today) / 86400000);
-      let when;
-      if (diffDays < 0) when = 'overdue';
-      else if (diffDays === 0) when = 'today';
-      else if (diffDays === 1) when = 'tomorrow';
-      else when = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      return 'Day ' + next.day + ' · ' + when;
-    }
-    if (v.repeatMonthly) return 'Monthly';
-    return 'Finished';
+    if (isStopped(v)) return 'Reviews off';
+    const next = getNextReview(v);
+    if (!next) return '';
+    const date = new Date(next.date);
+    const today = new Date();
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+    let when = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (date.toDateString() === today.toDateString()) when = 'today';
+    else if (date.toDateString() === tomorrow.toDateString()) when = 'tomorrow';
+    return 'Day ' + next.day + ' · ' + when;
   },
 
   // Player
@@ -420,6 +425,7 @@ methods: {
     this.editDraftTitle = v.title || '';
     this.editDraftUrl = v.url || '';
     this.editDraftNotes = v.notes || '';
+    this.editDraftStopped = isStopped(v);
     this.showEditModal = true;
   },
   closeEdit() {
@@ -428,12 +434,14 @@ methods: {
     this.editDraftTitle = '';
     this.editDraftUrl = '';
     this.editDraftNotes = '';
+    this.editDraftStopped = false;
   },
   saveEdit() {
     if (!this.canSaveEdit || !this.editingVideo) return;
     const fields = {
       title: this.editDraftTitle.trim(),
-      notes: this.editDraftNotes.trim()
+      notes: this.editDraftNotes.trim(),
+      isActive: !this.editDraftStopped
     };
     if (!this.editingVideo.isFileUpload) fields.url = this.editDraftUrl.trim();
     const ok = videoStore.updateVideoFields(this.editingVideo.id, fields);
@@ -830,6 +838,31 @@ gap: var(--space-sm);
 .file-name { 
 font-size: 12px; 
 color: var(--text-secondary); 
+}
+
+/* "Don't show again" option */
+.stop-row {
+display: flex;
+align-items: center;
+gap: 12px;
+cursor: pointer;
+}
+.stop-checkbox {
+width: 22px;
+height: 22px;
+flex-shrink: 0;
+accent-color: var(--accent-primary);
+}
+.stop-title {
+display: block;
+font-size: 14px;
+font-weight: 600;
+color: var(--text-primary);
+}
+.stop-hint {
+display: block;
+font-size: 12px;
+color: var(--text-secondary);
 }
 
 .modal-actions {
