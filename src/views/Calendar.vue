@@ -85,6 +85,18 @@
             {{ getStatusText(rem) }}
           </span>
 
+          <!-- Watch button (play icon) -->
+          <button
+            class="icon-btn watch-btn"
+            @click="openPlayer(rem)"
+            aria-label="Watch video"
+            title="Watch video"
+          >
+            <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+
           <!-- NEW: Edit button (pencil icon) -->
           <button
             class="icon-btn edit-btn"
@@ -158,14 +170,24 @@
       </div>
     </div>
   </div>
+
+  <!-- Video Player -->
+  <VideoPlayer
+    :video="playingVideo"
+    :is-open="isPlayerOpen"
+    :show-mark-watched="false"
+    @close="closePlayer"
+  />
 </div>
 </template>
 
 <script>
 import { videoStore } from '../stores/videoStore';
+import VideoPlayer from '../components/VideoPlayer.vue';
 
 export default {
 name: 'Calendar',
+components: { VideoPlayer },
 data() {
   return {
     currentMonth: new Date().getMonth(),
@@ -177,10 +199,15 @@ data() {
     showEditModal: false,
     editingVideoId: null,
     editDraftTitle: '',
-    editDraftNotes: ''
+    editDraftNotes: '',
+
+    // player
+    playingVideo: null,
+    isPlayerOpen: false
   };
 },
 computed: {
+
   monthYearDisplay() {
     const date = new Date(this.currentYear, this.currentMonth);
     return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -343,6 +370,15 @@ methods: {
     if (reminder.day === 'Monthly') return 'Monthly';
     const map = { 1: 'Day 1', 2: 'Day 2', 5: 'Day 5', 12: 'Day 12', 42: 'Day 42' };
     return map[reminder.day] || ('Day ' + reminder.day);
+  },
+
+  openPlayer(rem) {
+    this.playingVideo = rem;
+    this.isPlayerOpen = true;
+  },
+  closePlayer() {
+    this.isPlayerOpen = false;
+    this.playingVideo = null;
   },
 
   // NEW: open edit modal
@@ -565,7 +601,7 @@ gap: 8px;
 
 .reminder-item {
 display: grid;
-grid-template-columns: 1fr auto auto auto; /* title group + status + edit + delete */
+grid-template-columns: 1fr auto auto auto auto; /* title group + status + edit + delete */
 align-items: center;
 padding: 10px;
 background: var(--bg-tertiary);
@@ -659,6 +695,9 @@ color: var(--accent-primary);
 }
 
 /* Trash icon (stroke uses currentColor) */
+.watch-btn { color: var(--accent-primary); }
+.play-icon { width: 20px; height: 20px; display: block; fill: currentColor; }
+
 .trash-icon, .pencil-icon {
 width: 20px;
 height: 20px;
