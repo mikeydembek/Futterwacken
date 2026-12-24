@@ -393,7 +393,7 @@ class NotificationManager {
       const res = await fetch('/api/test-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint })
+        body: JSON.stringify({ endpoint, appKey: VAPID_PUBLIC_KEY })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) return { ok: true };

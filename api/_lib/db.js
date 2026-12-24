@@ -2,6 +2,7 @@
 // Files in folders starting with "_" are not turned into API routes by Vercel.
 import { neon } from '@neondatabase/serverless';
 import * as webpush from 'web-push';
+import crypto from 'node:crypto';
 
 const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 
@@ -32,13 +33,48 @@ export async function ensureTable(sql) {
   tableReady = true;
 }
 
+// Env values pasted into a dashboard often carry spaces, quotes or line breaks.
+function cleanEnv(name) {
+  return (process.env[name] || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+// web-push needs a URL. Accept a bare email address and add "mailto:".
+export function normalizeSubject(value) {
+  const v = (value || '').trim();
+  if (!v) return 'mailto:admin@example.com';
+  if (/^(mailto:|https?:\/\/)/i.test(v)) return v;
+  if (/^[^\s@]+@[^\s@]+$/.test(v)) return 'mailto:' + v;
+  return v;
+}
+
+// The public key that belongs to the private key, so a mismatched pair is
+// reported clearly instead of failing later with an unclear error.
+export function publicKeyFromPrivate(privateKey) {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.setPrivateKey(Buffer.from(privateKey, 'base64url'));
+  return ecdh.getPublicKey().toString('base64url');
+}
+
+export function getVapidPublicKey() {
+  return cleanEnv('VAPID_PUBLIC_KEY');
+}
+
 let vapidReady = false;
 export function getWebPush() {
   if (!vapidReady) {
-    const pub = process.env.VAPID_PUBLIC_KEY;
-    const priv = process.env.VAPID_PRIVATE_KEY;
+    const pub = cleanEnv('VAPID_PUBLIC_KEY');
+    const priv = cleanEnv('VAPID_PRIVATE_KEY');
     if (!pub || !priv) throw new Error('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not set.');
-    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', pub, priv);
+    let derived;
+    try {
+      derived = publicKeyFromPrivate(priv);
+    } catch {
+      throw new Error('VAPID_PRIVATE_KEY is not a valid key.');
+    }
+    if (derived !== pub) {
+      throw new Error('VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not a matching pair.');
+    }
+    webpush.setVapidDetails(normalizeSubject(cleanEnv('VAPID_SUBJECT')), pub, priv);
     vapidReady = true;
   }
   return webpush;
