@@ -32,9 +32,19 @@
       Your browser does not support the video tag.
     </video>
 
-    <!-- YouTube iframe -->
+    <!-- YouTube said no: say why and offer YouTube itself -->
+    <div v-else-if="youtubeId && youtubeError" class="screen-text" role="alert">
+      <p>{{ youtubeError }}</p>
+      <div class="screen-buttons">
+        <a :href="youtubePage" target="_blank" rel="noopener">Watch on YouTube <AppIcon name="link" :size="18" /></a>
+      </div>
+    </div>
+
+    <!-- YouTube iframe. YouTube refuses to play without the referrer (error 153). -->
     <iframe
-      v-else-if="isYouTube"
+      v-else-if="youtubeId"
+      ref="youtubeFrame"
+      referrerpolicy="strict-origin-when-cross-origin"
       :src="youtubeEmbedUrl"
       :title="video.title"
       frameborder="0"
@@ -69,6 +79,11 @@
     </div>
   </div>
 
+  <!-- Always there, in case the player above does not work -->
+  <p v-if="youtubeId && !youtubeError" class="youtube-link">
+    <a :href="youtubePage" target="_blank" rel="noopener">Not playing? Watch on YouTube</a>
+  </p>
+
   <!-- What you can do with this video -->
   <template v-if="showOptions">
     <div class="options">
@@ -97,6 +112,13 @@ import DayTag from './DayTag.vue';
 import { videoFileStorage } from '../utils/videoStorage';
 import { videoStore } from '../stores/videoStore';
 import { getNextReview, isStopped } from '../utils/schedule';
+import {
+  describeYouTubeError,
+  getYouTubeEmbed,
+  getYouTubeId,
+  getYouTubePage,
+  watchYouTubeErrors
+} from '../utils/youtube';
 
 export default {
 name: 'VideoPlayer',
@@ -130,7 +152,8 @@ data() {
     errorMessage: '',
     actualVideoUrl: null,
     isLoadingVideo: false,
-    retryCount: 0
+    retryCount: 0,
+    youtubeError: ''
   };
 },
 computed: {
@@ -155,6 +178,7 @@ computed: {
     if (!this.video) return false;
     if (this.video.isFileUpload) return true;
     if (this.video.localFile) return true;
+    if (this.youtubeId) return false;
     
     const videoExtensions = ['.mp4', '.webm', '.ogg', '.ogv', '.mov', '.avi', '.mkv', '.m4v', '.3gp', '.wmv', '.flv'];
     const url = (this.video.url || '').toLowerCase();
@@ -164,29 +188,15 @@ computed: {
     return false;
   },
   
-  isYouTube() {
-    if (!this.video) return false;
-    const url = this.video.url || '';
-    return url.indexOf('youtube.com') !== -1 || url.indexOf('youtu.be') !== -1;
+  youtubeId() {
+    if (!this.video || this.video.isFileUpload || this.video.localFile) return '';
+    return getYouTubeId(this.video.url);
   },
-  
+  youtubePage() {
+    return getYouTubePage(this.youtubeId);
+  },
   youtubeEmbedUrl() {
-    if (!this.isYouTube || !this.video) return '';
-    
-    const url = this.video.url;
-    var videoId = '';
-    
-    if (url.indexOf('youtube.com/watch') !== -1) {
-      const urlObj = new URL(url);
-      const urlParams = new URLSearchParams(urlObj.search);
-      videoId = urlParams.get('v');
-    } else if (url.indexOf('youtu.be/') !== -1) {
-      videoId = url.split('youtu.be/')[1].split('?')[0];
-    } else if (url.indexOf('youtube.com/embed/') !== -1) {
-      videoId = url.split('embed/')[1].split('?')[0];
-    }
-    
-    return videoId ? 'https://www.youtube.com/embed/' + videoId + '?autoplay=' + (this.showOptions ? 0 : 1) + '&rel=0' : '';
+    return getYouTubeEmbed(this.youtubeId, !this.showOptions);
   },
   
   videoSrc() {
@@ -202,6 +212,17 @@ computed: {
   }
 },
 methods: {
+  // Follow the YouTube player that is on screen now, if there is one
+  followYouTube() {
+    const frame = this.$refs.youtubeFrame;
+    if (frame === this.followedFrame) return;
+    if (this.stopFollowing) this.stopFollowing();
+    this.followedFrame = frame;
+    this.stopFollowing = frame
+      ? watchYouTubeErrors(frame, (code) => { this.youtubeError = describeYouTubeError(code); })
+      : null;
+  },
+
   async loadVideoFile() {
     if (!this.video) {
       this.actualVideoUrl = '';
@@ -359,6 +380,7 @@ methods: {
 watch: {
   isOpen: {
     async handler(newVal) {
+      this.youtubeError = '';
       if (newVal && this.video) {
         await this.loadVideoFile();
       } else {
@@ -374,7 +396,14 @@ watch: {
     immediate: true
   }
 },
+mounted() {
+  this.followYouTube();
+},
+updated() {
+  this.followYouTube();
+},
 beforeUnmount() {
+  if (this.stopFollowing) this.stopFollowing();
   if (this.actualVideoUrl && this.actualVideoUrl.indexOf('blob:') === 0) {
     URL.revokeObjectURL(this.actualVideoUrl);
   }
@@ -436,6 +465,17 @@ background: var(--white);
 color: var(--ink);
 font-weight: 800;
 text-decoration: none;
+}
+
+.youtube-link {
+margin-top: 6px;
+font-size: 15px;
+font-weight: 700;
+}
+.youtube-link a {
+display: inline-block;
+padding: 8px 0;
+color: var(--blue);
 }
 
 .options {
