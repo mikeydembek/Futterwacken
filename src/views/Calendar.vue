@@ -18,7 +18,12 @@
   </div>
 
   <!-- Calendar Container -->
-  <div class="calendar-container">
+  <div
+    class="calendar-container"
+    @touchstart.passive="onSwipeStart"
+    @touchend.passive="onSwipeEnd"
+    @touchcancel.passive="swipeStart = null"
+  >
     <!-- Weekday headers -->
     <div class="weekdays">
       <div v-for="day in weekdays" :key="day" class="weekday">
@@ -27,7 +32,10 @@
     </div>
 
     <!-- Calendar grid -->
-    <div class="calendar-grid">
+    <div
+      :key="currentYear + '-' + currentMonth"
+      :class="['calendar-grid', slideClass]"
+    >
       <button
         v-for="day in calendarDays"
         :key="day.dateString"
@@ -40,15 +48,15 @@
       >
         <span class="day-number">{{ day.dayNumber }}</span>
 
-        <!-- Reminder dots -->
+        <!-- Reminder dots, following the curve of the day's circle -->
         <div class="reminder-dots" v-if="day.reminders.length">
           <span
-            v-for="(rem, i) in day.reminders.slice(0, 3)"
+            v-for="(rem, i) in day.reminders.slice(0, maxDots)"
             :key="i"
             class="dot"
             :class="getDotClass(rem)"
+            :style="getDotPosition(i, Math.min(day.reminders.length, maxDots))"
           />
-          <span v-if="day.reminders.length > 3" class="more">+{{ day.reminders.length - 3 }}</span>
         </div>
       </button>
     </div>
@@ -64,72 +72,12 @@
       </div>
 
       <div v-else class="reminder-list">
-        <div
+        <VideoButton
           v-for="rem in selectedDayReminders"
-          :key="rem.id + '-' + (rem.reminderIndex !== undefined ? rem.reminderIndex : 'm')"
-          class="reminder-item"
-        >
-          <!-- Centered title + info group -->
-          <div class="item-center">
-            <div class="item-title">{{ rem.title }}</div>
-            <div class="mini-info">
-              <span class="mini-badge">{{ getReminderDayText(rem.currentReminder) }}</span>
-              <span class="meta-pill small">
-                <span class="meta-dot" :class="rem.isFileUpload ? 'dot-file' : 'dot-link'"></span>
-                {{ rem.isFileUpload ? 'Uploaded' : 'Link' }}
-              </span>
-            </div>
-          </div>
-
-          <span
-            v-if="getStatusText(rem)"
-            class="status-badge"
-            :class="rem.currentReminder.completed ? 'status-done' : 'status-pending'"
-          >
-            {{ getStatusText(rem) }}
-          </span>
-
-          <!-- Watch button (play icon) -->
-          <button
-            class="icon-btn watch-btn"
-            @click="openPlayer(rem)"
-            aria-label="Watch video"
-            title="Watch video"
-          >
-            <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </button>
-
-          <!-- NEW: Edit button (pencil icon) -->
-          <button
-            class="icon-btn edit-btn"
-            @click="openEdit(rem)"
-            aria-label="Edit video"
-            title="Edit video"
-          >
-            <svg class="pencil-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 21h4l11.5-11.5a2.121 2.121 0 0 0 0-3l-1-1a2.121 2.121 0 0 0-3 0L3 16v5z" />
-              <path d="M14 7l3 3" />
-            </svg>
-          </button>
-
-          <!-- Delete button: simple trash can icon, currentColor stroke -->
-          <button
-            class="icon-btn delete-btn"
-            @click="confirmDelete(rem)"
-            aria-label="Delete video"
-            title="Delete video"
-          >
-            <svg class="trash-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              <path d="M10 11v6" />
-              <path d="M14 11v6" />
-            </svg>
-          </button>
-        </div>
+          :key="rem.id + '-' + rem.reminderIndex"
+          :video="rem"
+          @open="openPlayer(rem)"
+        />
       </div>
     </div>
   </div>
@@ -166,14 +114,6 @@
             maxlength="500"
           ></textarea>
         </div>
-
-        <label class="stop-row">
-          <input type="checkbox" class="stop-checkbox" v-model="editDraftStopped" />
-          <span>
-            <span class="stop-title">Don't show again</span>
-            <span class="stop-hint">Stops all reviews of this video. It stays in All Videos, where you can turn this off.</span>
-          </span>
-        </label>
       </div>
 
       <div class="modal-actions">
@@ -188,24 +128,37 @@
     :video="playingVideo"
     :is-open="isPlayerOpen"
     :show-mark-watched="false"
+    show-options
     @close="closePlayer"
+    @edit="openEdit"
   />
 </div>
 </template>
 
 <script>
 import { videoStore } from '../stores/videoStore';
-import { getReviewsOn, isStopped } from '../utils/schedule';
+import { getReviewsOn } from '../utils/schedule';
+import VideoButton from '../components/VideoButton.vue';
 import VideoPlayer from '../components/VideoPlayer.vue';
+
+// Dots sit on a ring inside the day's circle; 12 of them close the ring
+const MAX_DOTS = 12;
+const DOT_STEP_DEGREES = 360 / MAX_DOTS;
+const DOT_RING_RADIUS = 38; // % of the day's width
+
+const MIN_SWIPE_PX = 50;
 
 export default {
 name: 'Calendar',
-components: { VideoPlayer },
+components: { VideoButton, VideoPlayer },
 data() {
   return {
     currentMonth: new Date().getMonth(),
     currentYear: new Date().getFullYear(),
     selectedDate: null,
+    maxDots: MAX_DOTS,
+    swipeStart: null,
+    slideClass: '', // which side the new month slides in from
     weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
 
     // NEW: edit modal state
@@ -213,7 +166,6 @@ data() {
     editingVideoId: null,
     editDraftTitle: '',
     editDraftNotes: '',
-    editDraftStopped: false,
 
     // player
     playingVideo: null,
@@ -295,6 +247,7 @@ methods: {
       this.currentMonth--;
     }
     this.selectedDate = null;
+    this.slideClass = 'slide-from-left';
   },
   nextMonth() {
     if (this.currentMonth === 11) {
@@ -304,6 +257,28 @@ methods: {
       this.currentMonth++;
     }
     this.selectedDate = null;
+    this.slideClass = 'slide-from-right';
+  },
+  onSwipeStart(event) {
+    // A second finger means a pinch, not a swipe
+    if (event.touches.length !== 1) {
+      this.swipeStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    this.swipeStart = { x: touch.clientX, y: touch.clientY };
+  },
+  onSwipeEnd(event) {
+    if (!this.swipeStart) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - this.swipeStart.x;
+    const dy = touch.clientY - this.swipeStart.y;
+    this.swipeStart = null;
+
+    // Ignore taps and mostly vertical moves (scrolling the page)
+    if (Math.abs(dx) < MIN_SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0) this.nextMonth();
+    else this.previousMonth();
   },
   selectDay(day) {
     this.selectedDate = day.dateString;
@@ -334,14 +309,14 @@ methods: {
     if (rem.currentReminder.completed) return 'dot-done';
     return this.isPast(rem) ? 'dot-past' : 'dot-pending';
   },
-  // Past reviews that weren't ticked get no label
-  getStatusText(rem) {
-    if (rem.currentReminder.completed) return 'Done';
-    return this.isPast(rem) ? '' : 'Pending';
-  },
-  getReminderDayText(reminder) {
-    if (!reminder) return '';
-    return 'Day ' + reminder.day;
+  // Dots spread out evenly from the bottom of the circle, left to right
+  getDotPosition(index, count) {
+    const degrees = (index - (count - 1) / 2) * DOT_STEP_DEGREES;
+    const angle = degrees * Math.PI / 180;
+    return {
+      left: (50 + DOT_RING_RADIUS * Math.sin(angle)) + '%',
+      top: (50 + DOT_RING_RADIUS * Math.cos(angle)) + '%'
+    };
   },
 
   openPlayer(rem) {
@@ -358,7 +333,6 @@ methods: {
     this.editingVideoId = rem.id;
     this.editDraftTitle = rem.title || '';
     this.editDraftNotes = rem.notes || '';
-    this.editDraftStopped = isStopped(rem);
     this.showEditModal = true;
     try { document.body.style.overflow = 'hidden'; } catch (_) {}
   },
@@ -369,19 +343,17 @@ methods: {
     this.editingVideoId = null;
     this.editDraftTitle = '';
     this.editDraftNotes = '';
-    this.editDraftStopped = false;
     try { document.body.style.overflow = ''; } catch (_) {}
   },
 
-  // NEW: save edits (title, notes, "Don't show again")
+  // NEW: save edits (title & notes)
   async saveEdit() {
     if (!this.editDraftTitle) return;
     try {
       const ok = videoStore.updateVideoFields
         ? videoStore.updateVideoFields(this.editingVideoId, {
             title: this.editDraftTitle,
-            notes: this.editDraftNotes,
-            isActive: !this.editDraftStopped
+            notes: this.editDraftNotes
           })
         : false;
       if (!ok) {
@@ -392,18 +364,6 @@ methods: {
       alert('Could not update this video.');
     } finally {
       this.closeEdit();
-    }
-  },
-
-  // confirm and delete the entire video (metadata + any stored file)
-  async confirmDelete(rem) {
-    const ok = window.confirm('Are you sure you want to delete this video?');
-    if (!ok) return;
-    try {
-      await videoStore.deleteVideo(rem.id);
-    } catch (e) {
-      console.error('Delete failed:', e);
-      alert('Failed to delete this video. Please try again.');
     }
   }
 },
@@ -468,6 +428,8 @@ cursor: pointer;
 /* Calendar Container */
 .calendar-container {
 padding: var(--space-md);
+overflow-x: hidden;
+touch-action: pan-y; /* sideways moves are month swipes */
 }
 
 /* Weekday headers */
@@ -491,11 +453,23 @@ grid-template-columns: repeat(7, 1fr);
 gap: 6px;
 }
 
+.slide-from-right { animation: slide-from-right .2s ease-out; }
+.slide-from-left { animation: slide-from-left .2s ease-out; }
+@keyframes slide-from-right {
+from { transform: translateX(40%); opacity: 0; }
+}
+@keyframes slide-from-left {
+from { transform: translateX(-40%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+.slide-from-right, .slide-from-left { animation: none; }
+}
+
 /* Day cell */
 .calendar-day {
 position: relative;
 aspect-ratio: 1;
-border-radius: 24px;
+border-radius: 50%;
 background: var(--bg-primary);
 border: 1px solid var(--bg-tertiary);
 color: var(--text-primary);
@@ -523,12 +497,11 @@ font-weight: 600;
 /* Reminder dots */
 .reminder-dots {
 position: absolute;
-bottom: 6px;
-display: flex;
-gap: 3px;
-align-items: center;
+inset: 0;
 }
 .dot {
+position: absolute;
+transform: translate(-50%, -50%);
 width: 5px;
 height: 5px;
 border-radius: 50%;
@@ -537,10 +510,6 @@ background: var(--accent-primary);
 .dot.dot-done { background: var(--accent-success); }
 .dot.dot-past { background: var(--text-secondary); }
 .dot.dot-pending { background: var(--accent-primary); }
-.more {
-font-size: 10px;
-color: var(--text-secondary);
-}
 
 /* Day Details with shadow */
 .day-details {
@@ -572,115 +541,6 @@ padding: var(--space-md);
 display: flex;
 flex-direction: column;
 gap: 8px;
-}
-
-.reminder-item {
-display: grid;
-grid-template-columns: 1fr auto auto auto auto; /* title group + status + edit + delete */
-align-items: center;
-padding: 10px;
-background: var(--bg-tertiary);
-border-radius: 16px;
-}
-
-.item-center {
-display: flex;
-flex-direction: column;
-align-items: center;
-gap: 2px;
-}
-.item-title {
-font-size: 14px;
-font-weight: 600;
-text-align: center;
-color: var(--text-primary);
-}
-.mini-info {
-display: flex;
-align-items: center;
-gap: 8px;
-}
-.mini-badge {
-font-size: 10px;
-color: var(--accent-primary);
-font-weight: 600;
-white-space: nowrap;
-}
-
-.meta-pill {
-display: inline-flex;
-align-items: center;
-gap: 6px;
-padding: 4px 8px;
-border-radius: var(--radius-full);
-font-size: 10px;
-color: var(--text-secondary);
-background: var(--bg-primary);
-}
-.meta-dot {
-width: 6px; height: 6px; border-radius: 50%;
-display: inline-block;
-}
-.dot-file { background: var(--text-secondary); }
-.dot-link { background: var(--accent-primary); }
-
-/* Status badge */
-.status-badge {
-padding: 4px 10px;
-border-radius: var(--radius-full);
-font-size: 11px;
-font-weight: 600;
-white-space: nowrap;
-}
-.status-done {
-color: var(--accent-success);
-background: rgba(16, 185, 129, 0.15);
-}
-.status-pending {
-color: var(--accent-primary);
-background: rgba(59, 130, 246, 0.15);
-}
-
-/* Icon buttons */
-.icon-btn {
-width: 32px;
-height: 32px;
-display: grid;
-place-items: center;
-background: transparent;
-border: none;
-color: var(--text-secondary);
-border-radius: var(--radius-md);
-cursor: pointer;
-transition: color .15s ease, transform .1s ease;
-}
-.icon-btn:active { transform: scale(0.96); }
-
-.delete-btn:hover,
-.delete-btn:focus-visible {
-color: var(--accent-danger);
-}
-.edit-btn:hover,
-.edit-btn:focus-visible {
-color: var(--accent-primary);
-}
-
-/* Trash icon (stroke uses currentColor) */
-.watch-btn { color: var(--accent-primary); }
-.play-icon { width: 20px; height: 20px; display: block; fill: currentColor; }
-
-.trash-icon, .pencil-icon {
-width: 20px;
-height: 20px;
-display: block;
-}
-.trash-icon path,
-.pencil-icon path {
-fill: none;
-stroke: currentColor;
-stroke-width: 2;
-stroke-linecap: round;
-stroke-linejoin: round;
 }
 
 /* Edit Modal styles */
@@ -744,31 +604,6 @@ border-radius: 16px;
 resize: vertical;
 }
 .input:focus { border-color: var(--accent-primary); outline: none; }
-
-/* "Don't show again" option */
-.stop-row {
-display: flex;
-align-items: center;
-gap: 12px;
-cursor: pointer;
-}
-.stop-checkbox {
-width: 22px;
-height: 22px;
-flex-shrink: 0;
-accent-color: var(--accent-primary);
-}
-.stop-title {
-display: block;
-font-size: 14px;
-font-weight: 600;
-color: var(--text-primary);
-}
-.stop-hint {
-display: block;
-font-size: 12px;
-color: var(--text-secondary);
-}
 
 .modal-actions {
 display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm);
