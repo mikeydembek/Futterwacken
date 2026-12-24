@@ -10,7 +10,8 @@ export default async function handler(req, res) {
 
     const webpush = getWebPush();
     // The phone subscribed with the key built into the app; it must be the server's key.
-    if (appKey && appKey.trim() !== getVapidPublicKey()) {
+    const toBytes = (k) => Buffer.from(String(k).trim().replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'), 'base64url').toString('hex');
+    if (appKey && toBytes(appKey) !== toBytes(getVapidPublicKey())) {
       return res.status(409).json({ error: 'The app was built with a different VAPID public key than the server uses (VITE_VAPID_PUBLIC_KEY on Netlify vs VAPID_PUBLIC_KEY on Vercel).' });
     }
     const sql = getSql();
