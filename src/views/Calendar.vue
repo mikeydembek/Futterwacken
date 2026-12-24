@@ -18,7 +18,12 @@
   </div>
 
   <!-- Calendar Container -->
-  <div class="calendar-container">
+  <div
+    class="calendar-container"
+    @touchstart.passive="onSwipeStart"
+    @touchend.passive="onSwipeEnd"
+    @touchcancel.passive="swipeStart = null"
+  >
     <!-- Weekday headers -->
     <div class="weekdays">
       <div v-for="day in weekdays" :key="day" class="weekday">
@@ -27,7 +32,10 @@
     </div>
 
     <!-- Calendar grid -->
-    <div class="calendar-grid">
+    <div
+      :key="currentYear + '-' + currentMonth"
+      :class="['calendar-grid', slideClass]"
+    >
       <button
         v-for="day in calendarDays"
         :key="day.dateString"
@@ -40,15 +48,15 @@
       >
         <span class="day-number">{{ day.dayNumber }}</span>
 
-        <!-- Reminder dots -->
+        <!-- Reminder dots, following the curve of the day's circle -->
         <div class="reminder-dots" v-if="day.reminders.length">
           <span
-            v-for="(rem, i) in day.reminders.slice(0, 3)"
+            v-for="(rem, i) in day.reminders.slice(0, maxDots)"
             :key="i"
             class="dot"
             :class="getDotClass(rem)"
+            :style="getDotPosition(i, Math.min(day.reminders.length, maxDots))"
           />
-          <span v-if="day.reminders.length > 3" class="more">+{{ day.reminders.length - 3 }}</span>
         </div>
       </button>
     </div>
@@ -198,6 +206,13 @@ import { videoStore } from '../stores/videoStore';
 import { getReviewsOn, isStopped } from '../utils/schedule';
 import VideoPlayer from '../components/VideoPlayer.vue';
 
+// Dots sit on a ring inside the day's circle; 12 of them close the ring
+const MAX_DOTS = 12;
+const DOT_STEP_DEGREES = 360 / MAX_DOTS;
+const DOT_RING_RADIUS = 38; // % of the day's width
+
+const MIN_SWIPE_PX = 50;
+
 export default {
 name: 'Calendar',
 components: { VideoPlayer },
@@ -206,6 +221,9 @@ data() {
     currentMonth: new Date().getMonth(),
     currentYear: new Date().getFullYear(),
     selectedDate: null,
+    maxDots: MAX_DOTS,
+    swipeStart: null,
+    slideClass: '', // which side the new month slides in from
     weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
 
     // NEW: edit modal state
@@ -295,6 +313,7 @@ methods: {
       this.currentMonth--;
     }
     this.selectedDate = null;
+    this.slideClass = 'slide-from-left';
   },
   nextMonth() {
     if (this.currentMonth === 11) {
@@ -304,6 +323,28 @@ methods: {
       this.currentMonth++;
     }
     this.selectedDate = null;
+    this.slideClass = 'slide-from-right';
+  },
+  onSwipeStart(event) {
+    // A second finger means a pinch, not a swipe
+    if (event.touches.length !== 1) {
+      this.swipeStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    this.swipeStart = { x: touch.clientX, y: touch.clientY };
+  },
+  onSwipeEnd(event) {
+    if (!this.swipeStart) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - this.swipeStart.x;
+    const dy = touch.clientY - this.swipeStart.y;
+    this.swipeStart = null;
+
+    // Ignore taps and mostly vertical moves (scrolling the page)
+    if (Math.abs(dx) < MIN_SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0) this.nextMonth();
+    else this.previousMonth();
   },
   selectDay(day) {
     this.selectedDate = day.dateString;
@@ -333,6 +374,15 @@ methods: {
   getDotClass(rem) {
     if (rem.currentReminder.completed) return 'dot-done';
     return this.isPast(rem) ? 'dot-past' : 'dot-pending';
+  },
+  // Dots spread out evenly from the bottom of the circle, left to right
+  getDotPosition(index, count) {
+    const degrees = (index - (count - 1) / 2) * DOT_STEP_DEGREES;
+    const angle = degrees * Math.PI / 180;
+    return {
+      left: (50 + DOT_RING_RADIUS * Math.sin(angle)) + '%',
+      top: (50 + DOT_RING_RADIUS * Math.cos(angle)) + '%'
+    };
   },
   // Past reviews that weren't ticked get no label
   getStatusText(rem) {
@@ -468,6 +518,8 @@ cursor: pointer;
 /* Calendar Container */
 .calendar-container {
 padding: var(--space-md);
+overflow-x: hidden;
+touch-action: pan-y; /* sideways moves are month swipes */
 }
 
 /* Weekday headers */
@@ -491,11 +543,23 @@ grid-template-columns: repeat(7, 1fr);
 gap: 6px;
 }
 
+.slide-from-right { animation: slide-from-right .2s ease-out; }
+.slide-from-left { animation: slide-from-left .2s ease-out; }
+@keyframes slide-from-right {
+from { transform: translateX(40%); opacity: 0; }
+}
+@keyframes slide-from-left {
+from { transform: translateX(-40%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+.slide-from-right, .slide-from-left { animation: none; }
+}
+
 /* Day cell */
 .calendar-day {
 position: relative;
 aspect-ratio: 1;
-border-radius: 24px;
+border-radius: 50%;
 background: var(--bg-primary);
 border: 1px solid var(--bg-tertiary);
 color: var(--text-primary);
@@ -523,12 +587,11 @@ font-weight: 600;
 /* Reminder dots */
 .reminder-dots {
 position: absolute;
-bottom: 6px;
-display: flex;
-gap: 3px;
-align-items: center;
+inset: 0;
 }
 .dot {
+position: absolute;
+transform: translate(-50%, -50%);
 width: 5px;
 height: 5px;
 border-radius: 50%;
@@ -537,10 +600,6 @@ background: var(--accent-primary);
 .dot.dot-done { background: var(--accent-success); }
 .dot.dot-past { background: var(--text-secondary); }
 .dot.dot-pending { background: var(--accent-primary); }
-.more {
-font-size: 10px;
-color: var(--text-secondary);
-}
 
 /* Day Details with shadow */
 .day-details {
