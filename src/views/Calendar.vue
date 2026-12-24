@@ -73,7 +73,6 @@
     :video="playingVideo"
     :is-open="isPlayerOpen"
     :show-mark-watched="false"
-    show-options
     @close="closePlayer"
     @edit="editingVideo = $event"
   />

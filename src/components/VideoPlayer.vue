@@ -10,7 +10,7 @@
 </BottomSheet>
 
 <BottomSheet v-else-if="isOpen && video" :title="video.title" @close="close">
-  <p v-if="video.currentReminder && !showOptions" class="review-info">
+  <p v-if="isTodaysReview" class="review-info">
     <DayTag :day="video.currentReminder.day" />
     {{ video.isFileUpload ? 'Uploaded' : 'Link' }}
   </p>
@@ -84,24 +84,22 @@
     <a :href="youtubePage" target="_blank" rel="noopener">Not playing? Watch on YouTube</a>
   </p>
 
-  <!-- What you can do with this video -->
-  <template v-if="showOptions">
-    <div class="options">
-      <button @click="editVideo"><AppIcon name="edit" /> Edit</button>
-      <button class="delete" @click="askingDelete = true"><AppIcon name="trash" /> Delete</button>
-      <button @click="toggleStopped">
-        <AppIcon :name="stopped ? 'eye' : 'eyeOff'" />
-        {{ stopped ? 'Show again' : 'Don’t show again' }}
-      </button>
-    </div>
-    <p class="review-status" role="status">{{ reviewStatus }}</p>
-  </template>
-
-  <p v-if="video.notes" class="notes">{{ video.notes }}</p>
-
-  <button v-if="showMarkWatched" class="main-btn mark-watched" @click="markWatchedAndClose">
+  <button v-if="showMarkWatched && !stopped" class="main-btn mark-watched" @click="markWatchedAndClose">
     <AppIcon name="check" /> Mark as watched
   </button>
+
+  <!-- What you can do with this video -->
+  <div class="options">
+    <button @click="editVideo"><AppIcon name="edit" /> Edit</button>
+    <button class="delete" @click="askingDelete = true"><AppIcon name="trash" /> Delete</button>
+    <button @click="toggleStopped">
+      <AppIcon :name="stopped ? 'eye' : 'eyeOff'" />
+      {{ stopped ? 'Show again' : 'Don’t show again' }}
+    </button>
+  </div>
+  <p class="review-status" role="status">{{ reviewStatus }}</p>
+
+  <p v-if="video.notes" class="notes">{{ video.notes }}</p>
 </BottomSheet>
 </template>
 
@@ -137,9 +135,8 @@ props: {
     type: Boolean,
     default: true
   },
-  // Show Edit, Delete and "Don't show again" under the video. The video then
-  // waits for the user to press play instead of starting by itself.
-  showOptions: {
+  // Opened from Today: shows which review it is, and starts playing by itself
+  isTodaysReview: {
     type: Boolean,
     default: false
   }
@@ -196,7 +193,7 @@ computed: {
     return getYouTubePage(this.youtubeId);
   },
   youtubeEmbedUrl() {
-    return getYouTubeEmbed(this.youtubeId, !this.showOptions);
+    return getYouTubeEmbed(this.youtubeId, this.isTodaysReview);
   },
   
   videoSrc() {
@@ -513,7 +510,7 @@ line-height: 1.5;
 white-space: pre-line;
 overflow-wrap: anywhere;
 }
-.mark-watched { margin-top: 20px; }
+.mark-watched { margin-top: 14px; }
 
 .delete-question h1 { font-size: 25px; }
 .delete-question p {
