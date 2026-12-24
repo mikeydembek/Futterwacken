@@ -12,6 +12,7 @@ class NotificationManager {
     this.heartbeatIntervalId = null;
     this.lastPushError = null;
     this._syncTimer = null;
+    this._serverKey = null;
   }
 
   loadSettings() {
@@ -230,19 +231,26 @@ class NotificationManager {
       const existing = await registration.pushManager.getSubscription();
       const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
 
-      if (existing) {
-        // Ensure server has latest settings
-        const ok = await this.sendSubscriptionToServer(existing, tz, hhmm);
-        if (ok) localStorage.setItem('pushEndpoint', existing.endpoint);
-        return ok ? existing : null;
-      }
-
-      if (!VAPID_PUBLIC_KEY) {
-        console.warn('VAPID public key missing. Set VITE_VAPID_PUBLIC_KEY.');
+      // The server's key is the one that signs the pushes, so always use it.
+      const serverKey = await this.getServerPublicKey();
+      if (!serverKey) {
+        this.lastPushError = 'Could not get the push key from the server.';
         return null;
       }
+      const appServerKey = this._urlBase64ToUint8Array(serverKey);
 
-      const appServerKey = this._urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      if (existing) {
+        if (this._sameKey(existing, appServerKey)) {
+          // Ensure server has latest settings
+          const ok = await this.sendSubscriptionToServer(existing, tz, hhmm);
+          if (ok) localStorage.setItem('pushEndpoint', existing.endpoint);
+          return ok ? existing : null;
+        }
+        // Subscribed earlier with a different key: pushes to it would be
+        // rejected, so replace it.
+        await this._forgetSubscription(existing);
+      }
+
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: appServerKey
@@ -258,6 +266,40 @@ class NotificationManager {
       this.lastPushError = (e && e.message) || String(e);
       return null;
     }
+  }
+
+  // Public VAPID key from the server, so the app and the server can never
+  // disagree. Falls back to the key built into the app.
+  async getServerPublicKey() {
+    if (this._serverKey) return this._serverKey;
+    try {
+      const res = await fetch('/api/vapid-public-key');
+      const data = await res.json();
+      if (res.ok && data.key) { this._serverKey = data.key; return data.key; }
+    } catch (e) {
+      console.log('getServerPublicKey failed:', e && e.message);
+    }
+    return VAPID_PUBLIC_KEY || null;
+  }
+
+  _sameKey(subscription, keyBytes) {
+    const opts = subscription && subscription.options;
+    if (!opts || !opts.applicationServerKey) return true; // browser doesn't say; assume fine
+    const a = new Uint8Array(opts.applicationServerKey);
+    if (a.length !== keyBytes.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== keyBytes[i]) return false;
+    return true;
+  }
+
+  async _forgetSubscription(subscription) {
+    const endpoint = subscription.endpoint;
+    try { await subscription.unsubscribe(); } catch (_) {}
+    localStorage.removeItem('pushEndpoint');
+    await fetch('/api/unsubscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint })
+    }).catch(function() {});
   }
 
   async updateServerSettings(hhmm) {
@@ -353,7 +395,7 @@ class NotificationManager {
     if (!this.settings.enabled || this.permission !== 'granted') return;
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
     const endpoint = localStorage.getItem('pushEndpoint');
-    if (!endpoint) { await this.subscribeToPush(this.settings.time); return; }
+    if (!endpoint || !(await this._currentSubscriptionOk())) { await this.subscribeToPush(this.settings.time); return; }
     try {
       const res = await fetch('/api/update-settings', {
         method: 'PUT',
@@ -375,6 +417,18 @@ class NotificationManager {
     }
   }
 
+  async _currentSubscriptionOk() {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const sub = await registration.pushManager.getSubscription();
+      if (!sub) return false;
+      const key = await this.getServerPublicKey();
+      return !key || this._sameKey(sub, this._urlBase64ToUint8Array(key));
+    } catch (_) {
+      return true;
+    }
+  }
+
   // Called after every data change; waits a moment so bursts of edits send once.
   scheduleSyncPushState() {
     clearTimeout(this._syncTimer);
@@ -383,17 +437,14 @@ class NotificationManager {
 
   // Ask the server to push to this device right now (tests the full path).
   async sendServerTestPush() {
-    let endpoint = localStorage.getItem('pushEndpoint');
-    if (!endpoint) {
-      const sub = await this.subscribeToPush(this.settings.time);
-      if (!sub) return { ok: false, error: this.lastPushError || 'Could not subscribe this device for push.' };
-      endpoint = sub.endpoint;
-    }
+    const sub = await this.subscribeToPush(this.settings.time);
+    if (!sub) return { ok: false, error: this.lastPushError || 'Could not subscribe this device for push.' };
+    const endpoint = sub.endpoint;
     try {
       const res = await fetch('/api/test-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint, appKey: VAPID_PUBLIC_KEY })
+        body: JSON.stringify({ endpoint, appKey: await this.getServerPublicKey() })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) return { ok: true };
