@@ -1,134 +1,60 @@
 <template>
 <div class="today-view">
-  <!-- Summary badges -->
-  <div class="summary-badges">
-    <span class="badge badge-total">Total: {{ todaysVideos.length }}</span>
-    <span class="badge badge-completed">Completed: {{ completedCount }}</span>
-    <span class="badge badge-pending">Pending: {{ pendingCount }}</span>
-  </div>
-
-  <div class="reminders-container">
-    <!-- Empty state -->
-    <div v-if="todaysVideos.length === 0" class="empty-state">
-      <h2 class="empty-title">No videos for today</h2>
+  <template v-if="todaysVideos.length > 0">
+    <div class="hero">
+      <img :src="mainPicture" alt="The Mad Hatter dancing in front of a tree with books in its branches">
+      <div class="hero-row">
+        <span class="logo">Futterwacken</span>
+        <button class="round-btn" aria-label="Settings" @click="app.openMenu()">
+          <AppIcon name="menu" />
+        </button>
+      </div>
     </div>
 
-    <template v-else>
-      <!-- To Watch -->
-      <div v-if="pendingVideos.length > 0" class="section">
-        <div
-          v-for="reminder in pendingVideos"
-          :key="reminder.id + '-' + reminder.reminderIndex"
-          class="reminder-card card-pending"
+    <div class="reviews">
+      <h1>{{ heading }}</h1>
+      <div v-for="reminder in todaysVideos" :key="reminder.id + '-' + reminder.reminderIndex" class="review">
+        <button class="review-open" @click="openVideoPlayer(reminder)">
+          <span :class="['review-title', { done: reminder.currentReminder.completed }]">{{ reminder.title }}</span>
+          <span class="review-info">
+            <DayTag :day="reminder.currentReminder.day" />
+            {{ reminder.isFileUpload ? 'Uploaded' : 'Link' }}
+          </span>
+        </button>
+        <button
+          :class="['check', { done: reminder.currentReminder.completed }]"
+          :aria-pressed="reminder.currentReminder.completed ? 'true' : 'false'"
+          :aria-label="'Watched: ' + reminder.title"
+          @click="handleToggleWatched(reminder)"
         >
-          <!-- Main row: blue round play left, centered title, round toggle right -->
-          <div class="card-main">
-            <!-- Left: Play -->
-            <button
-              class="play-btn play-btn-blue"
-              @click="openVideoPlayer(reminder)"
-              aria-label="Play video"
-            >
-              <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8 5v14l11-7-11-7z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-              </svg>
-            </button>
-
-            <!-- Center: Title + Info grouped and centered together -->
-            <div class="title-group">
-              <h3 class="video-title center">{{ reminder.title }}</h3>
-              <div class="info-row">
-                <span class="day-badge small">
-                  {{ getReminderDayText(reminder.currentReminder) }}
-                </span>
-                <span class="meta-pill small">
-                  <span class="meta-dot" :class="reminder.isFileUpload ? 'dot-file' : 'dot-link'"></span>
-                  {{ reminder.isFileUpload ? 'Uploaded file' : 'Video link' }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Right: Round check toggle -->
-            <button
-              class="check-circle"
-              :class="{'is-checked': reminder.currentReminder && reminder.currentReminder.completed}"
-              @click="handleToggleWatched(reminder)"
-              :aria-pressed="reminder.currentReminder && reminder.currentReminder.completed ? 'true' : 'false'"
-              aria-label="Mark as watched"
-            >
-              <svg v-if="reminder.currentReminder && reminder.currentReminder.completed" class="icon-check" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 6L9 17l-5-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </button>
-          </div>
-
-          <!-- Notes (clamped) -->
-          <p v-if="reminder.notes" class="video-notes clamp-2">
-            {{ reminder.notes }}
-          </p>
-        </div>
+          <AppIcon v-if="reminder.currentReminder.completed" name="check" />
+        </button>
       </div>
+    </div>
+  </template>
 
-      <!-- Watched Today -->
-      <div v-if="completedVideos.length > 0" class="section">
-        <div
-          v-for="reminder in completedVideos"
-          :key="reminder.id + '-' + reminder.reminderIndex + '-done'"
-          class="reminder-card card-completed"
-        >
-          <div class="card-main">
-            <!-- Left: Replay - CHANGED TO USE PNG IMAGE -->
-            <button
-              class="replay-btn"
-              @click="openVideoPlayer(reminder)"
-              aria-label="Replay video"
-            >
-              <img 
-                src="/icons/img/icon-replay.png" 
-                alt="Replay" 
-                class="icon-replay-img"
-              />
-            </button>
-
-            <!-- Center: Title + Info -->
-            <div class="title-group">
-              <h3 class="video-title center">{{ reminder.title }}</h3>
-              <div class="info-row">
-                <span class="day-badge small">
-                  {{ getReminderDayText(reminder.currentReminder) }}
-                </span>
-                <span class="meta-pill small">
-                  <span class="meta-dot" :class="reminder.isFileUpload ? 'dot-file' : 'dot-link'"></span>
-                  {{ reminder.isFileUpload ? 'Uploaded file' : 'Video link' }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Right: Round check toggle (checked) -->
-            <button
-              class="check-circle is-checked"
-              @click="handleToggleWatched(reminder)"
-              aria-pressed="true"
-              aria-label="Unmark as watched"
-            >
-              <svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 6L9 17l-5-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </button>
-          </div>
-
-          <p v-if="reminder.notes" class="video-notes clamp-2">
-            {{ reminder.notes }}
-          </p>
-        </div>
+  <template v-else>
+    <PageHeader title="Today" :subtitle="todayDate" />
+    <section class="nothing">
+      <img :src="dancePicture" alt="The Mad Hatter dancing with open arms">
+      <h2>No videos for today</h2>
+      <p>{{ hasVideos ? 'Dance an old favourite, or learn something new.' : 'Add your first video and start learning.' }}</p>
+      <div class="nothing-buttons">
+        <button v-if="hasVideos" class="row-btn blue" @click="app.navigate('videos')">
+          Choose a video <AppIcon name="next" :size="18" />
+        </button>
+        <button :class="['row-btn', { blue: !hasVideos }]" @click="app.navigate('videos', { add: true })">
+          Add a new video <AppIcon name="next" :size="18" />
+        </button>
       </div>
-    </template>
-  </div>
+    </section>
+  </template>
 
-  <!-- Video Player Modal -->
+  <!-- Video Player -->
   <VideoPlayer
     :video="selectedVideo"
     :is-open="isPlayerOpen"
+    :show-mark-watched="!!selectedVideo && !selectedVideo.currentReminder.completed"
     @close="closeVideoPlayer"
     @mark-watched="markVideoWatched"
   />
@@ -137,13 +63,21 @@
 
 <script>
 import { videoStore } from '../stores/videoStore';
+import AppIcon from '../components/AppIcon.vue';
+import DayTag from '../components/DayTag.vue';
+import PageHeader from '../components/PageHeader.vue';
 import VideoPlayer from '../components/VideoPlayer.vue';
+import mainPicture from '../assets/look/main.jpg';
+import dancePicture from '../assets/look/dance.jpg';
 
 export default {
 name: 'TodayReminders',
-components: { VideoPlayer },
+components: { AppIcon, DayTag, PageHeader, VideoPlayer },
+inject: ['app'],
 data() {
   return {
+    mainPicture,
+    dancePicture,
     selectedVideo: null,
     isPlayerOpen: false
   };
@@ -153,32 +87,19 @@ computed: {
     if (!videoStore || !videoStore.getTodaysReminders) return [];
     return videoStore.getTodaysReminders();
   },
-  pendingVideos() {
-    return this.todaysVideos.filter(v => !v.currentReminder.completed);
+  heading() {
+    const left = this.todaysVideos.filter(v => !v.currentReminder.completed).length;
+    if (left === 0) return 'All danced for today!';
+    return left === 1 ? '1 video left for today' : left + ' videos for today';
   },
-  completedVideos() {
-    return this.todaysVideos.filter(v => v.currentReminder.completed);
+  hasVideos() {
+    return videoStore.videos.length > 0;
   },
-  completedCount() {
-    return this.completedVideos.length;
-  },
-  pendingCount() {
-    return this.pendingVideos.length;
+  todayDate() {
+    return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   }
 },
 methods: {
-  getReminderDayText(reminder) {
-    if (!reminder) return '';
-    if (reminder.isRepeat) return `Day ${reminder.day} - Monthly Review`;
-    const dayText = {
-      1: 'Day 1 - Initial',
-      2: 'Day 2 - First Review',
-      5: 'Day 5 - Reinforcement',
-      12: 'Day 12 - Consolidation',
-      42: 'Day 42 - Monthly Review'
-    };
-    return dayText[reminder.day] || `Day ${reminder.day}`;
-  },
   openVideoPlayer(reminder) {
     this.selectedVideo = reminder;
     this.isPlayerOpen = true;
@@ -202,238 +123,114 @@ methods: {
 </script>
 
 <style scoped>
-.today-view {
+.hero { position: relative; height: 344px; }
+.hero img {
+display: block;
+width: 100%;
 height: 100%;
-overflow-y: auto;
-padding-bottom: 80px;
-/* New, darker gray background */
-background: #1F2937;
+object-fit: cover;
 }
-
-.summary-badges {
+.hero-row {
+position: absolute;
+left: 20px;
+right: 16px;
+top: 8px;
 display: flex;
-justify-content: center;
+justify-content: space-between;
 align-items: center;
-gap: var(--space-sm);
-padding: var(--space-md);
-padding-bottom: 0;
-position: relative; /* Required for z-index to work */
-z-index: 2;        /* Make sure badges are above the gradient overlay */
+}
+.logo {
+font-size: 28px;
+line-height: 44px;
+font-weight: 800;
+letter-spacing: -.03em;
 }
 
-.badge {
-width: 104px;
-height: 28px;
-border-radius: var(--radius-full);
-color: #ffffff;
-font-size: 12px;
-font-weight: 600;
-letter-spacing: 0.2px;
-display: flex;
-align-items: center;
-justify-content: center;
-/* UPDATED: Added thin light gray border */
-border: 1px solid #9CA3AF;
-/* UPDATED: Added shadow hovering effect */
-box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
-}
-
-/* Backgrounds per spec */
-.badge-total { background: var(--bg-tertiary); }
-/* UPDATED: Brighter color for completed badge */
-.badge-completed { background: var(--accent-danger); }
-.badge-pending { background: var(--accent-primary); }
-
-/* Sections */
-.reminders-container { padding: var(--space-md); }
-.section { margin-top: var(--space-lg); }
-
-/* Hide section headlines */
-.section-title { display: none; }
-
-/* Cards: pill shape with shadow */
-.reminder-card {
-border-radius: 15px;
-overflow: hidden;
-padding: var(--space-md);
-margin-bottom: var(--space-md);
-border: 1px solid var(--bg-tertiary);
-/* New shadow to create a "hovering" effect */
-box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
-}
-/* UNCHECKED: light tint + light grey outline */
-.card-pending {
-background: rgba(156, 163, 175, 0.10);
-border: 1px solid #6B7280;
-}
-.card-completed {
-background: rgba(75, 81, 90, 100);
-border: 2px solid rgba(156, 163, 175, 0.35);
-}
-
-/* Minimal main row: grid to center title-group with left/right controls */
-.card-main {
-display: grid;
-grid-template-columns: 40px 1fr 20px;
-align-items: center;
-min-height: 48px;
-gap: var(--space-md);
-}
-
-/* Centered column holding title + info */
-.title-group {
-justify-self: center;
+/* The list overlaps the painting a little */
+.reviews {
+position: relative;
+margin-top: -20px;
+padding: 22px 20px 20px;
+border-radius: 22px 22px 0 0;
+background: var(--page);
 display: flex;
 flex-direction: column;
-align-items: center;
-gap: 2px;
+gap: 10px;
+}
+.reviews h1 {
+margin-bottom: 2px;
+font-size: 25px;
+letter-spacing: -.02em;
 }
 
-/* Blue round play button */
-.play-btn {
-width: 40px;
-height: 40px;
-border-radius: 9999px;
-border: none;
-background: var(--accent-primary);
-display: grid;
-place-items: center;
-padding: 0;
-transition: box-shadow 0.15s ease, transform 0.1s ease;
-cursor: pointer;
-}
-.play-btn:active { transform: scale(0.98); }
-
-.play-btn:hover,
-.play-btn:active,
-.play-btn:focus,
-.play-btn:focus-visible {
-box-shadow: 0 0 0 2px #ffffff;
-outline: none;
-}
-
-/* Replay button */
-.replay-btn {
-width: 40px;
-height: 40px;
-border-radius: 9999px;
-background: #ffffff;
-border: none;
-display: grid;
-place-items: center;
-padding: 0;
-transition: box-shadow 0.15s ease, transform 0.1s ease;
-color: var(--accent-primary);
-cursor: pointer;
-}
-.replay-btn:active { transform: scale(0.98); }
-
-.replay-btn:hover,
-.replay-btn:active,
-.replay-btn:focus,
-.replay-btn:focus-visible {
-box-shadow: 0 0 0 2px var(--accent-primary);
-outline: none;
-}
-
-/* Icons */
-.icon-play, .icon-replay {
-width: 24px;
-height: 24px;
-display: block;
-}
-.icon-play path {
-fill: #fff;
-stroke: #fff;
-stroke-width: 2;
-stroke-linejoin: round;
-stroke-linecap: round;
-}
-.icon-replay path { stroke: currentColor; }
-
-/* PNG Replay icon */
-.icon-replay-img {
-width: 38px;
-height: 38px;
-display: block;
-}
-
-/* Title */
-.video-title {
-margin: 0;
-font-size: 16px;
-font-weight: 600;
-color: var(--text-primary);
-}
-.video-title.center { text-align: center; }
-
-/* Round check toggle */
-.check-circle {
-width: 20px;
-height: 20px;
-border-radius: 9999px;
-background: #ffffff;
-border: none;
-display: grid;
-place-items: center;
-padding: 0;
-cursor: pointer;
-transition: transform 0.1s ease;
-}
-.check-circle:active { transform: scale(0.98); }
-.check-circle.is-checked { background: var(--accent-primary); }
-.icon-check {
-width: 14px;
-height: 14px;
-display: block;
-}
-
-/* Centered info row (10px) inside title-group */
-.info-row {
+.review {
 display: flex;
-justify-content: center;
 align-items: center;
 gap: 8px;
+padding-right: 10px;
+border-radius: 14px;
+background: var(--box);
 }
-.info-row .day-badge.small { font-size: 10px; }
-.info-row .meta-pill.small { font-size: 10px; }
-
-/* Day badge + meta pill base styles */
-.day-badge {
-color: var(--accent-primary);
-font-size: 12px;
-font-weight: 600;
-white-space: nowrap;
+.review-open {
+flex: 1;
+min-width: 0;
+padding: 12px 0 12px 16px;
+border: 0;
+border-radius: 14px;
+background: none;
+display: flex;
+flex-direction: column;
+gap: 5px;
+text-align: left;
 }
-.meta-pill {
-display: inline-flex;
+.review-title {
+font-size: 17px;
+line-height: 1.25;
+font-weight: 800;
+overflow-wrap: anywhere;
+}
+.review-title.done { color: var(--muted); }
+.review-info {
+display: flex;
 align-items: center;
-gap: 6px;
-padding: 4px 8px;
-border-radius: var(--radius-full);
-font-size: 12px;
-color: var(--text-secondary);
-background: var(--bg-tertiary);
-}
-.meta-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-.dot-file { background: var(--text-secondary); }
-.dot-link { background: var(--accent-primary); }
-
-/* Notes */
-.video-notes {
-margin-top: var(--space-sm);
-color: var(--text-secondary);
-font-size: 14px;
-line-height: 1.4;
-}
-.clamp-2 {
-display: -webkit-box;
--webkit-line-clamp: 2;
--webkit-box-orient: vertical;
-overflow: hidden;
+gap: 8px;
+font-size: 13px;
+font-weight: 700;
+color: var(--muted);
 }
 
-/* Empty state */
-.empty-state { text-align: center; padding: var(--space-xl); }
-.empty-title { font-size: 16px; font-weight: 600; }
+.check {
+flex: none;
+width: 46px;
+height: 46px;
+border: 2px solid var(--faded);
+border-radius: 23px;
+display: grid;
+place-items: center;
+background: var(--white);
+}
+.check.done { border-color: var(--yellow); background: var(--yellow); }
+.check .app-icon { stroke-width: 3; }
+
+.nothing { padding: 28px 20px 20px; }
+.nothing img {
+display: block;
+width: 100%;
+height: 170px;
+margin-bottom: 18px;
+border-radius: 16px;
+object-fit: cover;
+}
+.nothing h2 { font-size: 25px; }
+.nothing p {
+margin: 8px 0 18px;
+font-size: 17px;
+color: var(--muted);
+text-wrap: balance;
+}
+.nothing-buttons {
+display: flex;
+flex-direction: column;
+gap: 10px;
+}
 </style>

@@ -1,10 +1,7 @@
 <template>
 <button class="video-button" @click="$emit('open')">
   <span class="video-name">{{ video.title }}</span>
-  <span class="video-source">
-    <span class="source-dot" :class="video.isFileUpload ? 'dot-file' : 'dot-link'"></span>
-    {{ video.isFileUpload ? 'Uploaded' : 'Link' }}
-  </span>
+  <span class="video-source">{{ video.isFileUpload ? 'Uploaded' : 'Link' }}</span>
 </button>
 </template>
 
@@ -25,38 +22,24 @@ width: 100%;
 min-height: 56px;
 display: flex;
 align-items: center;
-justify-content: space-between;
-gap: var(--space-md);
-padding: 12px 18px;
-border-radius: 16px;
-border: 1px solid #6B7280;
-background: var(--bg-secondary);
-color: var(--text-primary);
-font-family: inherit;
+gap: 12px;
+padding: 8px 14px 8px 16px;
+border: 0;
+border-radius: 12px;
+background: var(--box);
 text-align: left;
-cursor: pointer;
-transition: transform .1s ease, border-color .15s ease;
--webkit-tap-highlight-color: transparent;
 }
-.video-button:active { transform: scale(0.98); }
-.video-button:focus-visible { border-color: var(--accent-primary); outline: none; }
-
 .video-name {
+flex: 1;
 min-width: 0;
-font-size: 15px;
-font-weight: 600;
+font-size: 17px;
+line-height: 1.25;
+font-weight: 800;
 overflow-wrap: anywhere;
 }
-
 .video-source {
-flex-shrink: 0;
-display: inline-flex;
-align-items: center;
-gap: 6px;
-font-size: 12px;
-color: var(--text-secondary);
+flex: none;
+font-size: 15px;
+color: var(--muted);
 }
-.source-dot { width: 6px; height: 6px; border-radius: 50%; }
-.dot-file { background: var(--text-secondary); }
-.dot-link { background: var(--accent-primary); }
 </style>

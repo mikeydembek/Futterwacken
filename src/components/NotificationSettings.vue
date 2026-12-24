@@ -1,99 +1,58 @@
 <template>
 <div class="notification-settings">
-  <h3 class="settings-title">Notification Settings</h3>
-  
-  <div class="settings-card">
-    <div class="setting-row">
-      <span>Notification Status</span>
-      <span :class="['status', permissionStatus]">
-        {{ permissionStatusText }}
-      </span>
-    </div>
-    
-    <div v-if="browserWarning" class="browser-warning">
-      <p>{{ browserWarning }}</p>
-    </div>
-    
-    <button 
-      v-if="permissionStatus === 'default'"
-      @click="requestPermission"
-      class="btn btn-primary"
-    >
-      Enable Notifications
-    </button>
-    
-    <div v-else-if="permissionStatus === 'denied'" class="permission-denied">
-      <p>Notifications are blocked</p>
-      <p class="text-muted">To enable them, check your browser or system settings.</p>
-    </div>
-    
-    <template v-else-if="permissionStatus === 'granted'">
-      <button 
-        @click="testNotification"
-        class="btn btn-secondary"
-      >
-        Send Test Notification
+  <PageHeader title="Notifications" picture="bell" back />
+
+  <section>
+    <p v-if="browserWarning" class="warning">{{ browserWarning }}</p>
+
+    <template v-if="permissionStatus === 'default'">
+      <p class="note first">Get a reminder on the days when there are videos to watch.</p>
+      <button class="main-btn" @click="requestPermission">
+        <AppIcon name="bell" /> Turn on notifications
       </button>
-      <button 
-        @click="testServerPush"
-        :disabled="serverTestRunning"
-        class="btn btn-secondary"
-      >
-        {{ serverTestRunning ? 'Sending…' : 'Test Reminder From Server' }}
-      </button>
-      <p v-if="serverTestResult" :class="['server-test-result', serverTestOk ? 'ok' : 'error']">
-        {{ serverTestResult }}
-      </p>
     </template>
-  </div>
 
-  <div v-if="permissionStatus === 'granted'" class="settings-card">
-    <label class="setting-row toggle">
-      <span>Daily Reminders</span>
-      <input 
-        type="checkbox" 
-        v-model="settings.enabled"
-        @change="handleEnabledChange"
-      />
-    </label>
+    <p v-else-if="permissionStatus === 'denied'" class="warning">
+      Notifications are blocked. To turn them on, allow them for Futterwacken in your phone or browser settings.
+    </p>
 
-    <label class="setting-row">
-      <span>Reminder Time</span>
-      <input 
-        type="time" 
-        v-model="settings.time"
-        @change="handleTimeChange"
-        class="time-input"
-      />
-    </label>
+    <template v-else>
+      <div class="row">
+        <span id="set-daily">Daily reminder</span>
+        <button :class="['switch', { on: settings.enabled }]" aria-labelledby="set-daily" :aria-pressed="settings.enabled" @click="toggle('enabled')">{{ settings.enabled ? 'On' : 'Off' }}</button>
+      </div>
+      <label class="row">
+        <span>Time</span>
+        <input type="time" v-model="settings.time" @change="handleTimeChange">
+      </label>
+      <div class="row">
+        <span id="set-sound">Sound</span>
+        <button :class="['switch', { on: settings.sound }]" aria-labelledby="set-sound" :aria-pressed="settings.sound" @click="toggle('sound')">{{ settings.sound ? 'On' : 'Off' }}</button>
+      </div>
+      <div class="row">
+        <span id="set-vibrate">Vibration</span>
+        <button :class="['switch', { on: settings.vibrate }]" aria-labelledby="set-vibrate" :aria-pressed="settings.vibrate" @click="toggle('vibrate')">{{ settings.vibrate ? 'On' : 'Off' }}</button>
+      </div>
 
-    <label class="setting-row toggle">
-      <span>Sound</span>
-      <input 
-        type="checkbox" 
-        v-model="settings.sound"
-        @change="saveSettings"
-      />
-    </label>
+      <p class="note">You get one reminder a day, only when there are videos to watch. It works with the app closed too.</p>
 
-    <label class="setting-row toggle">
-      <span>Vibration</span>
-      <input 
-        type="checkbox" 
-        v-model="settings.vibrate"
-        @change="saveSettings"
-      />
-    </label>
-  </div>
-
-  <div class="settings-card">
-    <h5>How it Works</h5>
-    <p class="text-muted">You'll get a reminder at {{ settings.time || '9:00 AM' }} when you have videos to review. This works even when the app is closed (on supported devices).</p>
-  </div>
+      <div class="tests">
+        <button class="row-btn" @click="testNotification">
+          Send a test notification <AppIcon name="bell" :size="18" />
+        </button>
+        <button class="row-btn" :disabled="serverTestRunning" @click="testServerPush">
+          {{ serverTestRunning ? 'Sending…' : 'Test the daily reminder' }} <AppIcon name="bell" :size="18" />
+        </button>
+        <p v-if="serverTestResult" :class="serverTestOk ? 'sent-text' : 'error-text'" role="status">{{ serverTestResult }}</p>
+      </div>
+    </template>
+  </section>
 </div>
 </template>
 
 <script>
+import AppIcon from './AppIcon.vue';
+import PageHeader from './PageHeader.vue';
 import { 
   notificationManager,
   subscribeToPush,
@@ -104,6 +63,7 @@ import {
 
 export default {
   name: 'NotificationSettings',
+  components: { AppIcon, PageHeader },
   data() {
     return {
       permissionStatus: 'default',
@@ -120,16 +80,6 @@ export default {
       serverTestResult: '',
       serverTestOk: false
     };
-  },
-  computed: {
-    permissionStatusText() {
-      const statusMap = {
-        granted: '✅ Enabled',
-        denied: '❌ Blocked',
-        default: '⏸️ Not Set'
-      };
-      return statusMap[this.permissionStatus] || 'Unknown';
-    }
   },
   methods: {
     detectEnvironment() {
@@ -160,6 +110,13 @@ export default {
       } else if (this.isIOS && this.permissionStatus === 'denied') {
         this.browserWarning = 'Notifications are blocked. On iOS, open Settings → Notifications → Futterwacken and enable “Allow Notifications”, then reopen the app and try again.';
       }
+    },
+
+    // On/Off buttons
+    toggle(name) {
+      this.settings[name] = !this.settings[name];
+      if (name === 'enabled') this.handleEnabledChange();
+      else this.saveSettings();
     },
 
     async handleEnabledChange() {
@@ -230,29 +187,47 @@ export default {
 </script>
 
 <style scoped>
-/* unchanged */
-.notification-settings { padding: var(--space-md); }
-.settings-title { font-size: 16px; font-weight: 600; text-align: center; margin-bottom: var(--space-lg); color: var(--text-secondary); }
-.settings-card { background: var(--bg-secondary); border: 1px solid var(--bg-tertiary); border-radius: 48px; padding: var(--space-md); margin-bottom: var(--space-md); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2); }
-.settings-card h5 { text-align: center; margin-bottom: var(--space-sm); color: var(--accent-primary); font-weight: 600; }
-.settings-card p.text-muted { text-align: center; font-size: 14px; color: var(--text-secondary); }
-.setting-row { display: flex; justify-content: space-between; align-items: center; padding: var(--space-sm) 0; }
-.setting-row.toggle { cursor: pointer; }
-.status { font-size: 14px; font-weight: 600; }
-.status.granted { color: var(--accent-success); }
-.status.denied { color: var(--accent-danger); }
-.status.default { color: var(--accent-warning); }
-.browser-warning { margin: var(--space-md) 0; padding: var(--space-sm); background: rgba(255, 152, 0, 0.1); border: 1px solid var(--accent-warning); border-radius: var(--radius-md); color: var(--accent-warning); font-size: 14px; }
-.permission-denied { margin-top: var(--space-md); padding: var(--space-md); background: rgba(244, 67, 54, 0.1); border-radius: var(--radius-md); }
-.permission-denied p { text-align: center; margin-bottom: 0; }
-.permission-denied p:first-child { margin-bottom: var(--space-sm); font-weight: 600; color: var(--accent-danger); }
-.time-input { background: var(--bg-tertiary); border: 1px solid var(--bg-tertiary); border-radius: var(--radius-md); color: var(--text-primary); padding: var(--space-xs) var(--space-sm); }
-input[type="checkbox"] { width: 48px; height: 24px; position: relative; appearance: none; background: var(--bg-tertiary); border-radius: 12px; cursor: pointer; transition: background 0.3s; }
-input[type="checkbox"]:checked { background: var(--accent-primary); }
-input[type="checkbox"]::after { content: ''; position: absolute; width: 20px; height: 20px; border-radius: 50%; background: white; top: 2px; left: 2px; transition: transform 0.3s; }
-input[type="checkbox"]:checked::after { transform: translateX(24px); }
-.btn { width: 100%; margin-top: var(--space-md); }
-.server-test-result { margin-top: var(--space-sm); text-align: center; font-size: 14px; }
-.server-test-result.ok { color: var(--accent-success); }
-.server-test-result.error { color: var(--accent-danger); }
+section { padding: 10px 20px 20px; }
+.row {
+min-height: 60px;
+display: flex;
+align-items: center;
+gap: 10px;
+border-bottom: 1px solid var(--line);
+}
+.row span { flex: 1; font-size: 18px; font-weight: 800; }
+.row input {
+height: 44px;
+padding: 0 14px;
+border: 0;
+border-radius: 22px;
+background: var(--soft);
+font-size: 15px;
+font-weight: 800;
+}
+.switch {
+width: 72px;
+height: 44px;
+border: 0;
+border-radius: 22px;
+background: var(--soft);
+font-size: 15px;
+font-weight: 800;
+}
+.switch.on { background: var(--yellow); }
+
+.note { margin: 16px 0; font-size: 15px; color: var(--muted); }
+.note.first { font-size: 17px; }
+.warning {
+margin: 12px 0;
+padding: 14px 16px;
+border-radius: 12px;
+background: var(--pink);
+}
+.tests {
+display: flex;
+flex-direction: column;
+gap: 10px;
+}
+.sent-text { font-size: 15px; font-weight: 700; color: var(--blue); }
 </style>

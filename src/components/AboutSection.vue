@@ -1,91 +1,69 @@
 <template>
 <div class="about-section">
-  <h3 class="settings-title">About Futterwacken</h3>
-  
-  <div class="app-info">
-    <div class="app-version">Version 1.0.0</div>
+  <div class="picture">
+    <img :src="picture" alt="A colourful tree with open books in its branches">
+    <button class="round-btn" aria-label="Back" @click="app.backToMenu()">
+      <AppIcon name="back" />
+    </button>
   </div>
 
-  <div class="settings-card">
-    <h5>Spaced Repetition Schedule</h5>
-    <ul>
-      <li>Day 1: Initial learning</li>
-      <li>Day 2: First review</li>
-      <li>Day 5: Reinforcement</li>
-      <li>Day 12: Consolidation</li>
-      <li>Day 42: Monthly review</li>
-      <li>Then every 30 days, until you choose "Don't show again" under the video</li>
-    </ul>
-  </div>
+  <section>
+    <h1>Futterwacken</h1>
+    <p>Learn from videos by coming back to them. Add a video and the app shows it again on the right days, until you know it by heart.</p>
 
-  <div class="settings-card">
-    <h5>How It Works</h5>
-    <p>This app uses spaced repetition to help you learn from videos effectively. Add videos you want to learn from, and the app will remind you to review them at optimal intervals.</p>
-  </div>
+    <h2>When a video comes back</h2>
+    <div class="days">
+      <DayTag v-for="day in [1, 2, 5, 12, 42]" :key="day" :day="day" />
+    </div>
+    <p>Then every 30 days, until you choose “Don’t show again” under the video.</p>
 
-  <div class="settings-card">
-    <h5>Tips</h5>
-    <ul>
-      <li>Install the app for the best experience</li>
-      <li>Enable notifications for daily reminders</li>
-      <li>Backup your data regularly</li>
-      <li>Mark videos as watched to stay on track</li>
-    </ul>
-  </div>
+    <p class="version">Version 1.0.0</p>
+  </section>
 </div>
 </template>
 
+<script>
+import AppIcon from './AppIcon.vue';
+import DayTag from './DayTag.vue';
+import picture from '../assets/look/tree.jpg';
+
+export default {
+name: 'AboutSection',
+components: { AppIcon, DayTag },
+inject: ['app'],
+data() {
+  return { picture };
+}
+};
+</script>
+
 <style scoped>
-.settings-title {
-font-size: 16px;
-font-weight: 600;
-text-align: center;
-margin-bottom: var(--space-lg);
-color: var(--text-secondary);
+.picture { position: relative; height: 200px; }
+.picture img {
+display: block;
+width: 100%;
+height: 100%;
+object-fit: cover;
 }
+.picture .round-btn { position: absolute; left: 16px; top: 14px; }
 
-.app-info {
-text-align: center;
-margin-bottom: var(--space-lg);
+section { padding: 18px 20px 20px; }
+h1 {
+font-size: 32px;
+line-height: 1.1;
+letter-spacing: -.02em;
 }
-
-.app-version {
-color: var(--text-secondary);
-font-size: 14px;
-}
-
-.settings-card {
-background: var(--bg-secondary);
-border: 1px solid var(--bg-tertiary);
-border-radius: 48px;
-padding: var(--space-md);
-margin-bottom: var(--space-md);
-box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
-}
-
-.settings-card h5 {
-text-align: center;
-margin-bottom: var(--space-sm);
-color: var(--accent-primary);
-font-weight: 600;
-}
-
-.settings-card ul {
-list-style: none;
-padding: 0;
-text-align: center;
-}
-
-.settings-card li {
-margin-bottom: var(--space-xs);
-font-size: 14px;
-color: var(--text-secondary);
-}
-
-.settings-card p {
-color: var(--text-secondary);
-font-size: 14px;
+h2 { font-size: 24px; }
+p {
+margin: 10px 0 22px;
+font-size: 17px;
 line-height: 1.5;
-text-align: center;
 }
+.days {
+margin-top: 12px;
+display: flex;
+flex-wrap: wrap;
+gap: 6px;
+}
+.version { margin: 0; font-size: 15px; color: var(--muted); }
 </style>

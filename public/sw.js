@@ -1,6 +1,6 @@
 // Service Worker for Futterwacken
 // Bump this when the caching logic changes; old caches are deleted on activate.
-const CACHE_NAME = 'futterwacken-v2';
+const CACHE_NAME = 'futterwacken-v3';
 const DATA_CACHE = 'data-cache-v1';
 
 self.addEventListener('install', (event) => {
@@ -90,8 +90,8 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
       self.registration.showNotification(data.title, {
         body: data.body,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
+        icon: '/icons/hat-192.png',
+        badge: '/icons/hat-badge.png',
         tag: 'futterwacken-reminder',
         requireInteraction: false,
         vibrate: [200, 100, 200],
@@ -140,8 +140,8 @@ async function checkAndNotify() {
     if (pendingCount > 0) {
       await self.registration.showNotification('Futterwacken Reminder', {
         body: `You have ${pendingCount} video${pendingCount > 1 ? 's' : ''} to review today!`,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
+        icon: '/icons/hat-192.png',
+        badge: '/icons/hat-badge.png',
         tag: 'daily-reminder',
         requireInteraction: false,
         vibrate: [200, 100, 200],

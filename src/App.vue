@@ -1,36 +1,25 @@
 <template>
-<!-- TEMPLATE REMAINS EXACTLY THE SAME -->
-<div id="app">
-  <!-- Header -->
-  <header class="global-header">
-    <div class="header-content">
-      <HamburgerMenu @navigate="currentView = $event" />
-    </div>
-  </header>
-  
-  <!-- Main content area -->
-  <main class="main-content">
-    <AddVideo v-if="currentView === 'add'" />
+<div class="app-shell">
+  <main ref="main" class="main-content">
+    <Videos v-if="currentView === 'videos'" :start-adding="startAdding" />
     <TodayReminders v-else-if="currentView === 'today'" />
     <Calendar v-else-if="currentView === 'calendar'" />
     <NotificationSettings v-else-if="currentView === 'notifications'" />
-    <DataManagement v-else-if="currentView === 'data'" />
+    <DataManagement v-else-if="currentView === 'backup'" />
     <AboutSection v-else-if="currentView === 'about'" />
   </main>
-  
-  <!-- Tab bar at bottom -->
-  <TabBar 
-    :active-tab="currentView" 
-    @change-tab="currentView = $event"
-  />
+
+  <TabBar :active-tab="currentView" @change-tab="navigate" />
+
+  <SettingsMenu v-if="menuOpen" @close="menuOpen = false" @navigate="navigate" />
 </div>
 </template>
 
 <script>
 // Imports
 import TabBar from './components/TabBar.vue';
-import HamburgerMenu from './components/HamburgerMenu.vue';
-import AddVideo from './views/AddVideo.vue';
+import SettingsMenu from './components/SettingsMenu.vue';
+import Videos from './views/Videos.vue';
 import TodayReminders from './views/TodayReminders.vue';
 import Calendar from './views/Calendar.vue';
 import NotificationSettings from './components/NotificationSettings.vue';
@@ -39,48 +28,50 @@ import AboutSection from './components/AboutSection.vue';
 import { notificationManager } from './utils/notifications';
 import { videoStore } from './stores/videoStore';
 
+const TABS = ['videos', 'today', 'calendar'];
+
 export default {
 name: 'App',
 components: {
   TabBar,
-  HamburgerMenu,
-  AddVideo,
+  SettingsMenu,
+  Videos,
   TodayReminders,
   Calendar,
   NotificationSettings,
   DataManagement,
   AboutSection
 },
-data() {
+// Page headers open the menu and go back through this
+provide() {
   return {
-    currentView: 'today'
+    app: {
+      navigate: this.navigate,
+      openMenu: () => { this.menuOpen = true; },
+      backToMenu: this.backToMenu
+    }
   };
 },
-computed: {
-  headerTitle() {
-    const titles = {
-      'add': 'Add New Video',
-      'today': "Today's Reminders",
-      'calendar': 'Calendar'
-    };
-    return titles[this.currentView] || 'Futterwacken';
-  },
-  headerSubtitle() {
-    const subtitles = {
-      'add': 'Add a video to your learning schedule',
-      'today': this.getTodayDate(),
-      'calendar': 'Your video review schedule'
-    };
-    return subtitles[this.currentView] || '';
-  }
+data() {
+  return {
+    currentView: 'today',
+    lastTab: 'today',
+    menuOpen: false,
+    startAdding: false // open Videos with the "Add a video" page showing
+  };
 },
 methods: {
-  getTodayDate() {
-    return new Date().toLocaleDateString('en-US', { 
-      weekday: 'long', 
-      month: 'long', 
-      day: 'numeric' 
-    });
+  navigate(view, options) {
+    this.startAdding = !!(options && options.add);
+    this.menuOpen = false;
+    this.currentView = view;
+    if (TABS.indexOf(view) !== -1) this.lastTab = view;
+    this.$refs.main.scrollTop = 0;
+  },
+  // Settings pages go back to the menu, over the tab it was opened from
+  backToMenu() {
+    this.navigate(this.lastTab);
+    this.menuOpen = true;
   },
   async initializeNotifications() {
     if ('Notification' in window && Notification.permission === 'granted') {
@@ -179,43 +170,21 @@ beforeUnmount() {
 </script>
 
 <style scoped>
-#app {
-height: 100vh;
+.app-shell {
+height: 100%;
+max-width: var(--page-width);
+margin: 0 auto;
 display: flex;
 flex-direction: column;
-position: relative;
-background: linear-gradient(
-  to bottom,
-  var(--bg-secondary) 0%,
-  #1F2937 20%,
-  #1F2937 100%
-);
+padding-top: env(safe-area-inset-top);
+background: var(--page);
 }
-
-.global-header {
-padding: var(--space-md);
-background: #1F2937; /* CHANGED: From transparent to match app background */
-border-bottom: none;
-position: sticky;
-top: 0;
-z-index: 100;
-min-height: 60px;
-display: flex;
-align-items: center;
-}
-
-.header-content {
-width: 100%;
-display: flex;
-justify-content: flex-end;
-align-items: center;
-}
-
 .main-content {
 flex: 1;
+min-height: 0;
+overflow-x: hidden;
 overflow-y: auto;
-display: flex;
-flex-direction: column;
-background: transparent;
+scrollbar-width: none;
 }
+.main-content::-webkit-scrollbar { display: none; }
 </style>
