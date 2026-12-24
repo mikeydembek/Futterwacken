@@ -1,79 +1,72 @@
-import { sql } from '@vercel/postgres';
-import webpush from 'web-push';
+import { getSql, ensureTable, getWebPush } from './_lib/db.js';
 
-const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
-const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
-const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:admin@example.com';
+// Called by the Vercel schedule in vercel.json (every 15 minutes, with up to
+// 15 minutes of jitter on the Hobby plan). For each device it sends one
+// reminder per day, the first time this runs at or after the chosen time,
+// and only on days that have reviews due.
 
-webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-
-// format current local time in HH:MM for a timezone
-function nowHHMMInTZ(tz) {
-  try {
-    const fmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
-    return fmt.format(new Date()); // "HH:MM"
-  } catch {
-    // fallback UTC
-    const fmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
-    return fmt.format(new Date());
-  }
-}
-
-// today's date string in a timezone (YYYY-MM-DD)
-function todayYYYYMMDDInTZ(tz) {
-  const dFmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
-  return dFmt.format(new Date()); // "YYYY-MM-DD"
+function localParts(tz) {
+  let zone = tz;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); } catch { zone = 'UTC'; }
+  const now = new Date();
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  return { date, time }; // "YYYY-MM-DD", "HH:MM"
 }
 
 export default async function handler(req, res) {
-  try {
-    // fetch all subscriptions
-    await sql`CREATE TABLE IF NOT EXISTS subscriptions (
-      id SERIAL PRIMARY KEY,
-      endpoint TEXT UNIQUE NOT NULL,
-      subscription_json TEXT NOT NULL,
-      timezone TEXT NOT NULL,
-      hhmm TEXT NOT NULL,
-      last_sent_date TEXT,
-      created_at TIMESTAMP DEFAULT NOW(),
-      updated_at TIMESTAMP DEFAULT NOW()
-    );`;
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
 
-    const { rows } = await sql`SELECT id, endpoint, subscription_json, timezone, hhmm, last_sent_date FROM subscriptions;`;
-    const nowUTC = new Date();
+  try {
+    const sql = getSql();
+    await ensureTable(sql);
+    const webpush = getWebPush();
+    const rows = await sql`SELECT id, subscription_json, timezone, hhmm, last_sent_date, due_counts FROM subscriptions;`;
 
     let sent = 0;
+    let skipped = 0;
     for (const row of rows) {
-      const tz = row.timezone || 'UTC';
+      const { date, time } = localParts(row.timezone || 'UTC');
       const hhmm = row.hhmm || '09:00';
-      const localHHMM = nowHHMMInTZ(tz);
-      const todayLocal = todayYYYYMMDDInTZ(tz);
 
-      // Only send if local time matches the user's chosen time, and not already sent today
-      if (localHHMM === hhmm && row.last_sent_date !== todayLocal) {
-        try {
-          const subscription = JSON.parse(row.subscription_json);
-          const payload = JSON.stringify({
-            title: 'Futterwacken Reminder',
-            body: 'You have videos to review today!'
-          });
-          await webpush.sendNotification(subscription, payload, { TTL: 3600 });
+      if (time < hhmm || row.last_sent_date === date) { skipped++; continue; }
 
-          // mark as sent for this local day
-          await sql`UPDATE subscriptions SET last_sent_date = ${todayLocal}, updated_at = NOW() WHERE id = ${row.id};`;
-          sent++;
-        } catch (err) {
-          // Clean up gone/invalid subs
-          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-            await sql`DELETE FROM subscriptions WHERE id = ${row.id};`;
-          } else {
-            console.error('Push send error for id', row.id, err?.statusCode || err);
-          }
+      let count = null;
+      if (row.due_counts) {
+        try { count = JSON.parse(row.due_counts)[date] || 0; } catch { count = null; }
+      }
+      if (count === 0) {
+        // Nothing due today: mark the day as handled so we don't re-check it.
+        await sql`UPDATE subscriptions SET last_sent_date = ${date} WHERE id = ${row.id};`;
+        skipped++;
+        continue;
+      }
+
+      const body = count
+        ? `You have ${count} video${count > 1 ? 's' : ''} to review today!`
+        : 'You have videos to review today!';
+
+      try {
+        await webpush.sendNotification(
+          JSON.parse(row.subscription_json),
+          JSON.stringify({ title: 'Futterwacken Reminder', body }),
+          { TTL: 6 * 3600 }
+        );
+        await sql`UPDATE subscriptions SET last_sent_date = ${date}, updated_at = NOW() WHERE id = ${row.id};`;
+        sent++;
+      } catch (err) {
+        if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+          await sql`DELETE FROM subscriptions WHERE id = ${row.id};`;
+        } else {
+          console.error('Push send error for id', row.id, err?.statusCode || err);
         }
       }
     }
 
-    return res.status(200).json({ ok: true, sent, at: nowUTC.toISOString() });
+    return res.status(200).json({ ok: true, sent, skipped, total: rows.length });
   } catch (e) {
     console.error('/api/cron error', e);
     return res.status(500).json({ error: 'Server error' });

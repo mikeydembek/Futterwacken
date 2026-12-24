@@ -1,56 +1,60 @@
 // Service Worker for Futterwacken
-const CACHE_NAME = 'futterwacken-v1';
-const urlsToCache = [
-  '/',
-  '/index.html'
-];
+// Bump this when the caching logic changes; old caches are deleted on activate.
+const CACHE_NAME = 'futterwacken-v2';
+const DATA_CACHE = 'data-cache-v1';
 
-// Install event
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => {
-        console.log('Opened cache');
-        return cache.addAll(urlsToCache);
-      })
-      .catch((error) => {
-        console.error('Cache installation failed:', error);
-      })
+      .then((cache) => cache.addAll(['/']))
+      .catch((error) => console.error('Cache installation failed:', error))
   );
   self.skipWaiting();
 });
 
-// Activate event
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('Deleting old cache:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys().then((names) => Promise.all(
+      names
+        .filter((name) => name !== CACHE_NAME && name !== DATA_CACHE)
+        .map((name) => caches.delete(name))
+    )).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Fetch event
+// Pages: network first, so a new deploy shows up right away; cached copy when offline.
+// Built assets (hashed file names) and icons: cache first.
+// API calls: never cached.
 self.addEventListener('fetch', (event) => {
-  event.respondWith(
-    caches.match(event.request)
-      .then((response) => {
-        if (response) {
-          return response;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
+          return res;
+        })
+        .catch(() => caches.match('/'))
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+    event.respondWith(
+      caches.match(req).then((cached) => cached || fetch(req).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }
-        return fetch(event.request);
-      })
-      .catch((error) => {
-        console.error('Fetch failed:', error);
-      })
-  );
+        return res;
+      }))
+    );
+  }
 });
 
 // Periodic background sync for daily reminders
@@ -88,7 +92,7 @@ self.addEventListener('push', (event) => {
         body: data.body,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
-        tag: 'futterwacken-push',
+        tag: 'futterwacken-reminder',
         requireInteraction: false,
         vibrate: [200, 100, 200],
         data
