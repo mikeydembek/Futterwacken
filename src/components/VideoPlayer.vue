@@ -79,6 +79,38 @@
       </div>
     </div><!-- Close video-container -->
 
+    <!-- What you can do with this video -->
+    <div v-if="showOptions && video" class="video-options">
+      <div class="option-buttons">
+        <button class="option-btn" @click="editVideo">
+          <svg class="option-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 21h4l11.5-11.5a2.121 2.121 0 0 0 0-3l-1-1a2.121 2.121 0 0 0-3 0L3 16v5z" />
+            <path d="M14 7l3 3" />
+          </svg>
+          Edit
+        </button>
+        <button class="option-btn option-delete" @click="deleteVideo">
+          <svg class="option-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h18" />
+            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+          </svg>
+          Delete
+        </button>
+        <button class="option-btn" @click="toggleStopped">
+          <svg class="option-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+            <path v-if="!stopped" d="M4 4l16 16" />
+          </svg>
+          {{ stopped ? 'Show again' : "Don't show again" }}
+        </button>
+      </div>
+      <p class="review-status" role="status">{{ reviewStatus }}</p>
+    </div>
+
     <!-- Video Info -->
     <div v-if="video && !isLoadingVideo" class="video-info">
       <div v-if="video.notes" class="video-notes">
@@ -102,7 +134,7 @@
     <!-- Controls -->
     <div class="modal-footer">
       <button 
-        v-if="isDirectVideo && !videoError" 
+        v-if="isDirectVideo && !videoError && !showOptions" 
         @click="toggleFullscreen" 
         class="btn btn-secondary"
       >
@@ -119,6 +151,7 @@
 <script>
 import { videoFileStorage } from '../utils/videoStorage';
 import { videoStore } from '../stores/videoStore';
+import { getNextReview, isStopped } from '../utils/schedule';
 
 export default {
 name: 'VideoPlayer',
@@ -135,8 +168,15 @@ props: {
   showMarkWatched: {
     type: Boolean,
     default: true
+  },
+  // Show Edit, Delete and "Don't show again" under the video. The video then
+  // waits for the user to press play instead of starting by itself.
+  showOptions: {
+    type: Boolean,
+    default: false
   }
 },
+emits: ['close', 'mark-watched', 'edit'],
 data() {
   return {
     isFullscreen: false,
@@ -149,6 +189,23 @@ data() {
   };
 },
 computed: {
+  // The saved video; the video prop can be a copy that doesn't update
+  storedVideo() {
+    const id = this.video && this.video.id;
+    return videoStore.videos.find(function(v) { return v.id === id; }) || this.video;
+  },
+  stopped() {
+    return !!this.storedVideo && isStopped(this.storedVideo);
+  },
+  reviewStatus() {
+    if (this.stopped) return "This video won't come up for review.";
+    const next = this.storedVideo && getNextReview(this.storedVideo);
+    if (!next) return '';
+    return 'Next review: ' + new Date(next.date).toLocaleDateString('en-US', {
+      month: 'long', day: 'numeric'
+    });
+  },
+
   isDirectVideo() {
     if (!this.video) return false;
     if (this.video.isFileUpload) return true;
@@ -184,7 +241,7 @@ computed: {
       videoId = url.split('embed/')[1].split('?')[0];
     }
     
-    return videoId ? 'https://www.youtube.com/embed/' + videoId + '?autoplay=1&rel=0' : '';
+    return videoId ? 'https://www.youtube.com/embed/' + videoId + '?autoplay=' + (this.showOptions ? 0 : 1) + '&rel=0' : '';
   },
   
   videoSrc() {
@@ -318,6 +375,30 @@ methods: {
     this.isFullscreen = false;
   },
   
+  editVideo() {
+    const video = this.storedVideo;
+    this.close();
+    this.$emit('edit', video);
+  },
+
+  toggleStopped() {
+    videoStore.updateVideoFields(this.video.id, { isActive: this.stopped });
+  },
+
+  // Delete the whole video (details + any stored file)
+  async deleteVideo() {
+    const video = this.storedVideo;
+    const ok = window.confirm('Delete "' + video.title + '"? This removes it and its review schedule.');
+    if (!ok) return;
+    this.close();
+    try {
+      await videoStore.deleteVideo(video.id);
+    } catch (e) {
+      console.error('Delete failed:', e);
+      alert('Failed to delete this video. Please try again.');
+    }
+  },
+
   closeOnBackdrop(e) {
     if (e.target.classList.contains('video-modal')) {
       this.close();
@@ -611,6 +692,57 @@ padding: var(--space-xl);
 
 .external-link-container p {
 margin-bottom: var(--space-lg);
+color: var(--text-secondary);
+}
+
+.video-options {
+flex-shrink: 0;
+padding: var(--space-md);
+}
+
+.option-buttons {
+display: grid;
+grid-template-columns: repeat(3, 1fr);
+gap: var(--space-sm);
+}
+
+.option-btn {
+min-height: 64px;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+gap: 6px;
+padding: 8px 4px;
+border: none;
+border-radius: 16px;
+background: var(--bg-tertiary);
+color: var(--text-primary);
+font-family: inherit;
+font-size: 12px;
+font-weight: 600;
+cursor: pointer;
+transition: transform .1s ease;
+-webkit-tap-highlight-color: transparent;
+}
+.option-btn:active { transform: scale(0.97); }
+.option-btn:focus-visible { outline: 2px solid var(--accent-primary); }
+.option-delete { color: var(--accent-danger); }
+
+.option-icon {
+width: 20px;
+height: 20px;
+fill: none;
+stroke: currentColor;
+stroke-width: 2;
+stroke-linecap: round;
+stroke-linejoin: round;
+}
+
+.review-status {
+margin-top: var(--space-sm);
+text-align: center;
+font-size: 12px;
 color: var(--text-secondary);
 }
 

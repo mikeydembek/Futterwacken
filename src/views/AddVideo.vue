@@ -57,44 +57,7 @@
       </div>
 
       <div v-else class="video-list">
-        <div v-for="v in filteredVideos" :key="v.id" class="video-row">
-          <!-- Watch -->
-          <button class="play-btn" @click="openPlayer(v)" aria-label="Watch video" title="Watch">
-            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </button>
-
-          <div class="item-center">
-            <div class="item-title">{{ v.title }}</div>
-            <div class="mini-info">
-              <span class="meta-pill small">
-                <span class="meta-dot" :class="v.isFileUpload ? 'dot-file' : 'dot-link'"></span>
-                {{ v.isFileUpload ? 'Uploaded' : 'Link' }}
-              </span>
-              <span class="mini-badge">{{ nextReviewText(v) }}</span>
-            </div>
-          </div>
-
-          <!-- Edit -->
-          <button class="icon-btn edit-btn" @click="openEdit(v)" aria-label="Edit video" title="Edit">
-            <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 21h4l11.5-11.5a2.121 2.121 0 0 0 0-3l-1-1a2.121 2.121 0 0 0-3 0L3 16v5z" />
-              <path d="M14 7l3 3" />
-            </svg>
-          </button>
-
-          <!-- Delete -->
-          <button class="icon-btn delete-btn" @click="confirmDelete(v)" aria-label="Delete video" title="Delete">
-            <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              <path d="M10 11v6" />
-              <path d="M14 11v6" />
-            </svg>
-          </button>
-        </div>
+        <VideoButton v-for="v in filteredVideos" :key="v.id" :video="v" @open="openPlayer(v)" />
       </div>
     </div>
   </div>
@@ -142,14 +105,6 @@
             placeholder="Add short notes..."
           />
         </div>
-
-        <label class="stop-row">
-          <input type="checkbox" class="stop-checkbox" v-model="editDraftStopped" />
-          <span>
-            <span class="stop-title">Don't show again</span>
-            <span class="stop-hint">Stops all reviews of this video. It stays in All Videos, where you can turn this off.</span>
-          </span>
-        </label>
       </div>
 
       <div class="modal-actions">
@@ -164,7 +119,9 @@
     :video="playingVideo"
     :is-open="isPlayerOpen"
     :show-mark-watched="false"
+    show-options
     @close="closePlayer"
+    @edit="openEdit"
   />
 
   <!-- Modal -->
@@ -245,13 +202,13 @@
 
 <script>
 import { videoStore } from '../stores/videoStore';
-import { getNextReview, isStopped } from '../utils/schedule';
 import { videoFileStorage } from '../utils/videoStorage';
+import VideoButton from '../components/VideoButton.vue';
 import VideoPlayer from '../components/VideoPlayer.vue';
 
 export default {
 name: 'AddVideo',
-components: { VideoPlayer },
+components: { VideoButton, VideoPlayer },
 data() {
   return {
     // modal
@@ -277,7 +234,6 @@ data() {
     editDraftTitle: '',
     editDraftUrl: '',
     editDraftNotes: '',
-    editDraftStopped: false,
 
     // player
     playingVideo: null,
@@ -395,20 +351,6 @@ methods: {
     this.selectedFile = null;
     if (this.$refs.fileInput) this.$refs.fileInput.value = '';
   },
-  // Short status for a video: its next review day, or that reviews are off
-  nextReviewText(v) {
-    if (isStopped(v)) return 'Reviews off';
-    const next = getNextReview(v);
-    if (!next) return '';
-    const date = new Date(next.date);
-    const today = new Date();
-    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-    let when = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    if (date.toDateString() === today.toDateString()) when = 'today';
-    else if (date.toDateString() === tomorrow.toDateString()) when = 'tomorrow';
-    return 'Day ' + next.day + ' · ' + when;
-  },
-
   // Player
   openPlayer(v) {
     this.playingVideo = v;
@@ -425,7 +367,6 @@ methods: {
     this.editDraftTitle = v.title || '';
     this.editDraftUrl = v.url || '';
     this.editDraftNotes = v.notes || '';
-    this.editDraftStopped = isStopped(v);
     this.showEditModal = true;
   },
   closeEdit() {
@@ -434,14 +375,12 @@ methods: {
     this.editDraftTitle = '';
     this.editDraftUrl = '';
     this.editDraftNotes = '';
-    this.editDraftStopped = false;
   },
   saveEdit() {
     if (!this.canSaveEdit || !this.editingVideo) return;
     const fields = {
       title: this.editDraftTitle.trim(),
-      notes: this.editDraftNotes.trim(),
-      isActive: !this.editDraftStopped
+      notes: this.editDraftNotes.trim()
     };
     if (!this.editingVideo.isFileUpload) fields.url = this.editDraftUrl.trim();
     const ok = videoStore.updateVideoFields(this.editingVideo.id, fields);
@@ -450,18 +389,6 @@ methods: {
       return;
     }
     this.closeEdit();
-  },
-
-  // Delete the whole video (details + any stored file)
-  async confirmDelete(v) {
-    const ok = window.confirm('Delete "' + v.title + '"? This removes it and its review schedule.');
-    if (!ok) return;
-    try {
-      await videoStore.deleteVideo(v.id);
-    } catch (e) {
-      console.error('Delete failed:', e);
-      alert('Failed to delete this video. Please try again.');
-    }
   }
 }
 };
@@ -630,119 +557,6 @@ flex-direction: column;
 gap: var(--space-sm);
 }
 
-.video-row {
-display: grid;
-grid-template-columns: 40px 1fr 36px 36px;
-align-items: center;
-gap: var(--space-sm);
-border-radius: 16px;
-border: 1px solid #6B7280;
-background: var(--bg-secondary);
-padding: 10px;
-}
-
-.play-btn {
-width: 40px;
-height: 40px;
-border-radius: 9999px;
-border: none;
-background: var(--accent-primary);
-display: grid;
-place-items: center;
-padding: 0;
-cursor: pointer;
-transition: transform .1s ease;
-}
-
-.play-btn:active { transform: scale(0.95); }
-
-.icon-play {
-width: 22px;
-height: 22px;
-fill: #fff;
-}
-
-.icon-btn {
-width: 36px;
-height: 36px;
-display: grid;
-place-items: center;
-background: transparent;
-border: none;
-color: var(--text-secondary);
-border-radius: var(--radius-md);
-cursor: pointer;
-padding: 0;
-}
-
-.icon-btn:active { transform: scale(0.95); }
-.edit-btn:hover, .edit-btn:focus-visible { color: var(--accent-primary); }
-.delete-btn:hover, .delete-btn:focus-visible { color: var(--accent-danger); }
-
-.line-icon {
-width: 20px;
-height: 20px;
-fill: none;
-stroke: currentColor;
-stroke-width: 2;
-stroke-linecap: round;
-stroke-linejoin: round;
-}
-
-.item-center {
-display: flex;
-flex-direction: column;
-align-items: center;
-gap: 2px;
-min-width: 0;
-}
-
-.item-title {
-font-size: 14px;
-font-weight: 600;
-text-align: center;
-color: var(--text-primary);
-overflow-wrap: anywhere;
-}
-
-.mini-info {
-display: flex;
-align-items: center;
-gap: 8px;
-}
-
-.mini-badge {
-font-size: 10px;
-color: var(--accent-primary);
-font-weight: 600;
-}
-
-.meta-pill.small {
-font-size: 10px;
-background: var(--bg-primary);
-}
-
-.meta-pill {
-display: inline-flex;
-align-items: center;
-gap: 6px;
-padding: 4px 8px;
-border-radius: var(--radius-full);
-font-size: 12px;
-color: var(--text-secondary);
-background: var(--bg-tertiary);
-}
-
-.meta-dot { 
-width: 6px; 
-height: 6px; 
-border-radius: 50%; 
-display: inline-block; 
-}
-
-.dot-file { background: var(--text-secondary); }
-.dot-link { background: var(--accent-primary); }
-
 .modal-overlay {
 position: fixed; 
 inset: 0;
@@ -838,31 +652,6 @@ gap: var(--space-sm);
 .file-name { 
 font-size: 12px; 
 color: var(--text-secondary); 
-}
-
-/* "Don't show again" option */
-.stop-row {
-display: flex;
-align-items: center;
-gap: 12px;
-cursor: pointer;
-}
-.stop-checkbox {
-width: 22px;
-height: 22px;
-flex-shrink: 0;
-accent-color: var(--accent-primary);
-}
-.stop-title {
-display: block;
-font-size: 14px;
-font-weight: 600;
-color: var(--text-primary);
-}
-.stop-hint {
-display: block;
-font-size: 12px;
-color: var(--text-secondary);
 }
 
 .modal-actions {
