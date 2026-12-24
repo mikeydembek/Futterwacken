@@ -4,9 +4,13 @@
 :root {
   --page: #FFFDF9;
   --white: #FFFFFF;
-  --box: #FBF3E4;      /* videos in a list */
+  --box: #FBF3E4;      /* calendar days with videos */
   --soft: #F6ECDB;     /* quiet buttons */
   --line: #EADFCD;
+
+  --button: #F3DFB9;         /* videos in a list */
+  --button-pressed: #EBD2A2;
+  --button-edge: #C9A66B;
 
   --ink: #1E0E1E;
   --muted: #5F5058;
