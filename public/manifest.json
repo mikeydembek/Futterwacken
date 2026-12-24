@@ -2,24 +2,30 @@
   "name": "Futterwacken",
   "short_name": "Futterwacken",
   "description": "Video learning with spaced repetition",
-  "theme_color": "#667eea",
-  "background_color": "#121212",
+  "theme_color": "#FFFDF9",
+  "background_color": "#FFFDF9",
   "display": "standalone",
   "orientation": "portrait",
   "start_url": "/",
   "scope": "/",
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/icons/hat-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/hat-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/hat-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

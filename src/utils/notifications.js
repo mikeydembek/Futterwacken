@@ -177,7 +177,7 @@ class NotificationManager {
           try {
             const registration = await navigator.serviceWorker.ready;
             await registration.showNotification(title, {
-              body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+              body, icon: '/icons/hat-192.png', badge: '/icons/hat-badge.png',
               tag: 'futterwacken-reminder', requireInteraction: false,
               vibrate: this.settings.vibrate ? [200, 100, 200] : undefined,
               silent: !this.settings.sound
@@ -202,7 +202,7 @@ class NotificationManager {
   showNotification(title, body, options) {
     if (this.permission !== 'granted') return null;
     const defaultOptions = {
-      body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+      body, icon: '/icons/hat-192.png', badge: '/icons/hat-badge.png',
       tag: 'futterwacken-reminder', requireInteraction: false,
       silent: !this.settings.sound, vibrate: this.settings.vibrate ? [200, 100, 200] : undefined
     };
@@ -480,8 +480,8 @@ class NotificationManager {
         if (registration.showNotification) {
           await registration.showNotification('Test Notification 🎉', {
             body: 'Great! You\'ll receive daily reminders at your set time, even when the app is closed.',
-            icon: '/icons/icon-192.png',
-            badge: '/icons/icon-192.png',
+            icon: '/icons/hat-192.png',
+            badge: '/icons/hat-badge.png',
             tag: 'test-notification',
             requireInteraction: false,
             vibrate: [200, 100, 200],

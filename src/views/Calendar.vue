@@ -1,21 +1,13 @@
 <template>
 <div class="calendar-view">
-  <!-- Month Navigation -->
-  <div class="month-nav">
-    <button class="nav-btn" @click="previousMonth" aria-label="Previous month">
-      <svg width="20" height="20" viewBox="0 0 24 24">
-        <path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+  <PageHeader :title="monthYearDisplay" picture="watch" low>
+    <button class="round-btn" @click="previousMonth" aria-label="Previous month">
+      <AppIcon name="back" />
     </button>
-
-    <h2 class="month-title">{{ monthYearDisplay }}</h2>
-
-    <button class="nav-btn" @click="nextMonth" aria-label="Next month">
-      <svg width="20" height="20" viewBox="0 0 24 24">
-        <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+    <button class="round-btn" @click="nextMonth" aria-label="Next month">
+      <AppIcon name="next" />
     </button>
-  </div>
+  </PageHeader>
 
   <!-- Calendar Container -->
   <div
@@ -26,9 +18,7 @@
   >
     <!-- Weekday headers -->
     <div class="weekdays">
-      <div v-for="day in weekdays" :key="day" class="weekday">
-        {{ day }}
-      </div>
+      <span v-for="day in weekdays" :key="day">{{ day }}</span>
     </div>
 
     <!-- Calendar grid -->
@@ -40,88 +30,43 @@
         v-for="day in calendarDays"
         :key="day.dateString"
         @click="selectDay(day)"
+        :style="day.dayNumber === 1 ? { gridColumnStart: firstColumn } : null"
+        :aria-label="day.label"
+        :aria-pressed="day.dateString === selectedDate ? 'true' : 'false'"
         :class="['calendar-day', {
-          'other-month': !day.isCurrentMonth,
+          'has-videos': day.reminders.length,
+          'past': day.isPast,
           'today': day.isToday,
-          'selected': day.dateString === selectedDate,
+          'selected': day.dateString === selectedDate
         }]"
       >
-        <span class="day-number">{{ day.dayNumber }}</span>
+        {{ day.dayNumber }}
 
         <!-- Reminder dots, following the curve of the day's circle -->
-        <div class="reminder-dots" v-if="day.reminders.length">
-          <span
-            v-for="(rem, i) in day.reminders.slice(0, maxDots)"
-            :key="i"
-            class="dot"
-            :class="getDotClass(rem)"
-            :style="getDotPosition(i, Math.min(day.reminders.length, maxDots))"
-          />
-        </div>
+        <span
+          v-for="(rem, i) in day.reminders.slice(0, maxDots)"
+          :key="i"
+          class="dot"
+          :class="getDotClass(rem)"
+          :style="getDotPosition(i, Math.min(day.reminders.length, maxDots))"
+        />
       </button>
     </div>
   </div>
 
   <!-- Selected Day Details -->
-  <div v-if="selectedDate" class="day-details">
-    <div class="details-card">
-      <h3 class="details-title">{{ selectedDateDisplay }}</h3>
+  <section class="day-details">
+    <h2>{{ selectedDateDisplay }}</h2>
+    <VideoButton
+      v-for="rem in selectedDayReminders"
+      :key="rem.id + '-' + rem.reminderIndex"
+      :video="rem"
+      @open="openPlayer(rem)"
+    />
+    <p v-if="selectedDate && selectedDayReminders.length === 0">No videos for this day.</p>
+  </section>
 
-      <div v-if="selectedDayReminders.length === 0" class="details-empty">
-        No videos for this day
-      </div>
-
-      <div v-else class="reminder-list">
-        <VideoButton
-          v-for="rem in selectedDayReminders"
-          :key="rem.id + '-' + rem.reminderIndex"
-          :video="rem"
-          @open="openPlayer(rem)"
-        />
-      </div>
-    </div>
-  </div>
-
-  <!-- NEW: Edit Modal -->
-  <div v-if="showEditModal" class="modal-overlay" @click="closeEdit">
-    <div class="modal-content" @click.stop>
-      <div class="modal-header">
-        <h3>Edit Video</h3>
-        <button class="close-btn" @click="closeEdit" aria-label="Close">✕</button>
-      </div>
-
-      <div class="modal-body">
-        <div class="form-row">
-          <label class="label" for="edit-title">Title</label>
-          <input
-            id="edit-title"
-            class="input"
-            type="text"
-            v-model.trim="editDraftTitle"
-            maxlength="100"
-            placeholder="Enter title"
-          />
-        </div>
-
-        <div class="form-row">
-          <label class="label" for="edit-notes">Notes</label>
-          <textarea
-            id="edit-notes"
-            class="input textarea"
-            rows="4"
-            v-model="editDraftNotes"
-            placeholder="Add notes"
-            maxlength="500"
-          ></textarea>
-        </div>
-      </div>
-
-      <div class="modal-actions">
-        <button class="btn btn-secondary" @click="closeEdit">Cancel</button>
-        <button class="btn btn-primary" :disabled="!editDraftTitle" @click="saveEdit">Save</button>
-      </div>
-    </div>
-  </div>
+  <EditVideo v-if="editingVideo" :video="editingVideo" @close="editingVideo = null" />
 
   <!-- Video Player -->
   <VideoPlayer
@@ -130,7 +75,7 @@
     :show-mark-watched="false"
     show-options
     @close="closePlayer"
-    @edit="openEdit"
+    @edit="editingVideo = $event"
   />
 </div>
 </template>
@@ -138,19 +83,22 @@
 <script>
 import { videoStore } from '../stores/videoStore';
 import { getReviewsOn } from '../utils/schedule';
+import AppIcon from '../components/AppIcon.vue';
+import EditVideo from '../components/EditVideo.vue';
+import PageHeader from '../components/PageHeader.vue';
 import VideoButton from '../components/VideoButton.vue';
 import VideoPlayer from '../components/VideoPlayer.vue';
 
 // Dots sit on a ring inside the day's circle; 12 of them close the ring
 const MAX_DOTS = 12;
 const DOT_STEP_DEGREES = 360 / MAX_DOTS;
-const DOT_RING_RADIUS = 38; // % of the day's width
+const DOT_RING_RADIUS = 40; // % of the day's width
 
 const MIN_SWIPE_PX = 50;
 
 export default {
 name: 'Calendar',
-components: { VideoButton, VideoPlayer },
+components: { AppIcon, EditVideo, PageHeader, VideoButton, VideoPlayer },
 data() {
   return {
     currentMonth: new Date().getMonth(),
@@ -159,13 +107,9 @@ data() {
     maxDots: MAX_DOTS,
     swipeStart: null,
     slideClass: '', // which side the new month slides in from
-    weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+    weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 
-    // NEW: edit modal state
-    showEditModal: false,
-    editingVideoId: null,
-    editDraftTitle: '',
-    editDraftNotes: '',
+    editingVideo: null,
 
     // player
     playingVideo: null,
@@ -176,32 +120,29 @@ computed: {
 
   monthYearDisplay() {
     const date = new Date(this.currentYear, this.currentMonth);
-    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  },
+  // Column of the 1st; the week starts on Monday
+  firstColumn() {
+    return (new Date(this.currentYear, this.currentMonth, 1).getDay() + 6) % 7 + 1;
   },
   calendarDays() {
     const days = [];
-    const firstDay = new Date(this.currentYear, this.currentMonth, 1);
-    const startDate = new Date(firstDay);
+    const count = new Date(this.currentYear, this.currentMonth + 1, 0).getDate();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // start on Sunday of the first week shown
-    startDate.setDate(startDate.getDate() - firstDay.getDay());
-
-    for (let i = 0; i < 42; i++) {
-      const date = new Date(startDate);
-      date.setDate(startDate.getDate() + i);
-      date.setHours(0, 0, 0, 0);
-
-      const dateString = this.getDateString(date);
+    for (let i = 1; i <= count; i++) {
+      const date = new Date(this.currentYear, this.currentMonth, i);
       const reminders = this.getRemindersForDate(date);
 
       days.push({
-        date,
-        dateString,
-        dayNumber: date.getDate(),
-        isCurrentMonth: date.getMonth() === this.currentMonth,
+        dateString: this.getDateString(date),
+        dayNumber: i,
         isToday: date.getTime() === today.getTime(),
+        isPast: date < today,
+        label: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) +
+          ', ' + reminders.length + (reminders.length === 1 ? ' video' : ' videos'),
         reminders
       });
     }
@@ -213,29 +154,16 @@ computed: {
     return found ? found.reminders : [];
   },
   selectedDateDisplay() {
-    if (!this.selectedDate) return '';
+    if (!this.selectedDate) return 'Tap a day to see its videos';
     const parts = this.selectedDate.split('-');
     const y = +parts[0];
     const m = +parts[1] - 1;
     const d = +parts[2];
     const date = new Date(y, m, d);
-    return date.toLocaleDateString('en-US', {
-      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+    const text = date.toLocaleDateString('en-GB', {
+      weekday: 'long', month: 'long', day: 'numeric'
     });
-  },
-  monthRemindersCount() {
-    return this.calendarDays.reduce(function(sum, d) {
-      return sum + (d.isCurrentMonth ? d.reminders.length : 0);
-    }, 0);
-  },
-  completedCount() {
-    return this.calendarDays.reduce(function(sum, d) {
-      if (!d.isCurrentMonth) return sum;
-      return sum + d.reminders.filter(function(r) { return r.currentReminder && r.currentReminder.completed; }).length;
-    }, 0);
-  },
-  pendingCount() {
-    return this.monthRemindersCount - this.completedCount;
+    return this.selectedDate === this.getDateString(new Date()) ? 'Today, ' + text : text;
   }
 },
 methods: {
@@ -326,45 +254,6 @@ methods: {
   closePlayer() {
     this.isPlayerOpen = false;
     this.playingVideo = null;
-  },
-
-  // NEW: open edit modal
-  openEdit(rem) {
-    this.editingVideoId = rem.id;
-    this.editDraftTitle = rem.title || '';
-    this.editDraftNotes = rem.notes || '';
-    this.showEditModal = true;
-    try { document.body.style.overflow = 'hidden'; } catch (_) {}
-  },
-
-  // NEW: close edit modal
-  closeEdit() {
-    this.showEditModal = false;
-    this.editingVideoId = null;
-    this.editDraftTitle = '';
-    this.editDraftNotes = '';
-    try { document.body.style.overflow = ''; } catch (_) {}
-  },
-
-  // NEW: save edits (title & notes)
-  async saveEdit() {
-    if (!this.editDraftTitle) return;
-    try {
-      const ok = videoStore.updateVideoFields
-        ? videoStore.updateVideoFields(this.editingVideoId, {
-            title: this.editDraftTitle,
-            notes: this.editDraftNotes
-          })
-        : false;
-      if (!ok) {
-        alert('Could not update this video. Please try again.');
-      }
-    } catch (e) {
-      console.error('Edit save failed:', e);
-      alert('Could not update this video.');
-    } finally {
-      this.closeEdit();
-    }
   }
 },
 mounted() {
@@ -379,78 +268,23 @@ mounted() {
 </script>
 
 <style scoped>
-.calendar-view {
-height: 100%;
-overflow-y: auto;
-padding-bottom: 80px;
-background: #1F2937;
-}
-
-/* Hide summary badges as per last instruction */
-.summary-badges {
-display: none;
-}
-
-/* Month Navigation with shadow */
-.month-nav {
-display: grid;
-grid-template-columns: 44px 1fr 44px;
-align-items: center;
-gap: var(--space-sm);
-padding: 8px 16px;
-background: var(--accent-primary);
-border-top: 1px solid #1F2937;
-border-bottom: 1px solid #1F2937;
-border-radius: 20px;
-box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
-margin: var(--space-md);
-}
-.month-title {
-text-align: center;
-font-size: 18px;
-font-weight: 600;
-color: white;
-}
-.nav-btn {
-height: 20px;
-width: 44px;
-border-radius: var(--radius-md);
-background: rgba(59, 130, 246, 0.15);
-color: var(--text-primary);
-border: none;
-display: grid;
-place-items: center;
-transition: transform .1s ease;
-cursor: pointer;
-}
-.nav-btn:active { transform: scale(0.97); }
-
 /* Calendar Container */
 .calendar-container {
-padding: var(--space-md);
+padding: 14px 14px 0;
 overflow-x: hidden;
 touch-action: pan-y; /* sideways moves are month swipes */
 }
-
-/* Weekday headers */
-.weekdays {
+.weekdays, .calendar-grid {
 display: grid;
-grid-template-columns: repeat(7, 1fr);
-gap: 6px;
-margin-bottom: 6px;
-}
-.weekday {
+grid-template-columns: repeat(7, minmax(0, 1fr));
+gap: 4px;
 text-align: center;
-font-size: 12px;
-font-weight: 600;
-color: var(--text-secondary);
 }
-
-/* Grid */
-.calendar-grid {
-display: grid;
-grid-template-columns: repeat(7, 1fr);
-gap: 6px;
+.weekdays {
+margin-bottom: 4px;
+font-size: 13px;
+font-weight: 700;
+color: var(--muted);
 }
 
 .slide-from-right { animation: slide-from-right .2s ease-out; }
@@ -468,147 +302,52 @@ from { transform: translateX(-40%); opacity: 0; }
 /* Day cell */
 .calendar-day {
 position: relative;
+width: 100%;
+max-width: 56px;
 aspect-ratio: 1;
+justify-self: center;
+border: 2px solid transparent;
 border-radius: 50%;
-background: var(--bg-primary);
-border: 1px solid var(--bg-tertiary);
-color: var(--text-primary);
-display: grid;
-place-items: center;
-padding: 0;
-outline: none;
-transition: border-color .15s ease, background .15s ease, transform .1s ease;
-cursor: pointer;
+background: none;
+font-size: 16px;
+font-weight: 700;
 }
-.calendar-day:active { transform: scale(0.98); }
-
-.calendar-day.other-month { opacity: 0.35; }
-.calendar-day.today { border-color: var(--accent-primary); }
+.calendar-day.past { color: var(--faded); }
+.calendar-day.has-videos { background: var(--box); }
+.calendar-day.today { border-color: var(--ink); }
 .calendar-day.selected {
-background: rgba(156, 163, 175, 0.10);
-border: 2px solid var(--accent-primary);
+border-color: var(--blue);
+background: var(--blue);
+color: var(--white);
 }
 
-.day-number {
-font-size: 14px;
-font-weight: 600;
-}
-
-/* Reminder dots */
-.reminder-dots {
-position: absolute;
-inset: 0;
-}
+/* Reminder dots: blue = watched, red = to watch, empty = a past day not watched */
 .dot {
 position: absolute;
 transform: translate(-50%, -50%);
-width: 5px;
-height: 5px;
+width: 6px;
+height: 6px;
+border: 1.5px solid;
 border-radius: 50%;
-background: var(--accent-primary);
 }
-.dot.dot-done { background: var(--accent-success); }
-.dot.dot-past { background: var(--text-secondary); }
-.dot.dot-pending { background: var(--accent-primary); }
+.dot-done { border-color: var(--blue); background: var(--blue); }
+.dot-pending { border-color: var(--dot); background: var(--dot); }
+.dot-past { border-color: var(--faded); }
+.selected .dot { border-color: var(--white); }
+.selected .dot-done { background: var(--white); }
+.selected .dot-pending { border-color: var(--yellow); background: var(--yellow); }
 
-/* Day Details with shadow */
+/* Videos of the selected day */
 .day-details {
-padding: var(--space-md);
-}
-.details-card {
-border-radius: 48px;
-border: 1px solid var(--bg-tertiary);
-background: var(--bg-secondary);
-padding: var(--space-md);
-box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
-}
-.details-title {
-text-align: center;
-font-size: 16px;
-font-weight: 600;
-margin-bottom: var(--space-sm);
-color: var(--text-primary);
-}
-.details-empty {
-text-align: center;
-font-size: 14px;
-color: var(--text-secondary);
-padding: var(--space-md);
-}
-
-/* Reminder list (selected day) */
-.reminder-list {
+padding: 18px 20px 20px;
 display: flex;
 flex-direction: column;
 gap: 8px;
 }
-
-/* Edit Modal styles */
-.modal-overlay {
-position: fixed; inset: 0;
-background: rgba(0,0,0,0.75);
-display: grid; place-items: center;
-z-index: 1000;
-padding: var(--space-md);
-}
-.modal-content {
-width: 100%; max-width: 520px;
-border-radius: 32px;
-border: 1px solid var(--bg-tertiary);
-background: var(--bg-secondary);
-padding: 0; /* header/body/actions manage their own padding */
-}
-.modal-header {
-display: grid;
-grid-template-columns: 1fr auto;
-align-items: center;
-padding: var(--space-md);
-border-bottom: 1px solid var(--bg-tertiary);
-}
-.modal-header h3 {
-margin: 0;
+.day-details h2 {
+margin-bottom: 2px;
 font-size: 16px;
-color: var(--text-primary);
-text-align: center;
+color: var(--blue);
 }
-.close-btn {
-width: 36px; height: 36px;
-border-radius: 9999px;
-background: var(--bg-tertiary);
-border: none; color: var(--text-primary);
-display: grid; place-items: center;
-cursor: pointer;
-}
-.modal-body {
-padding: var(--space-md);
-display: flex; flex-direction: column;
-gap: var(--space-md);
-}
-.form-row { display: flex; flex-direction: column; gap: 6px; }
-.label { font-size: 12px; color: var(--text-secondary); }
-.input {
-width: 100%;
-min-height: 44px;
-border-radius: var(--radius-full);
-background: var(--bg-tertiary);
-border: 1px solid transparent;
-color: var(--text-primary);
-padding: 0 var(--space-md);
-font-size: 14px;
-}
-.textarea {
-min-height: 110px;
-padding-top: var(--space-sm);
-padding-bottom: var(--space-sm);
-border-radius: 16px;
-resize: vertical;
-}
-.input:focus { border-color: var(--accent-primary); outline: none; }
-
-.modal-actions {
-display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm);
-padding: var(--space-md);
-border-top: 1px solid var(--bg-tertiary);
-}
-.btn { width: 100%; }
+.day-details p { font-size: 17px; color: var(--muted); }
 </style>

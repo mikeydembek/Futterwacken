@@ -1,56 +1,65 @@
 <template>
 <div class="data-management">
-  <h3 class="settings-title">Data Management</h3>
-  
-  <!-- Export Data -->
-  <div class="settings-card">
-    <h4>Backup Your Data</h4>
-    <p class="text-muted">Export all your videos and settings to a file.</p>
-    <button @click="exportData" class="btn btn-primary">
-      Export Data
-    </button>
-  </div>
+  <PageHeader title="Backup" picture="chest" back />
 
-  <!-- Import Data -->
-  <div class="settings-card">
-    <h4>Restore Data</h4>
-    <p class="text-muted">Import a previously exported backup file.</p>
-    <button @click="triggerImport" class="btn btn-secondary">
-      Import Data
-    </button>
-    <input 
-      ref="importInput"
-      type="file"
-      accept=".json"
-      @change="importData"
-      style="display: none"
-    />
-  </div>
+  <section>
+    <div>
+      <h2>Save a copy</h2>
+      <p>Puts your video list in a file you can keep.</p>
+      <button class="row-btn blue" @click="exportData">
+        Export data <AppIcon name="file" :size="18" />
+      </button>
+    </div>
 
-  <!-- Clear Data -->
-  <div class="settings-card danger">
-    <h4>Clear All Data</h4>
-    <p class="text-muted">⚠️ This will permanently delete all videos and settings from this device.</p>
-    <button @click="confirmClear" class="btn btn-danger">
-      Clear All Data
-    </button>
-  </div>
+    <div>
+      <h2>Bring it back</h2>
+      <p>Opens a file you saved before. It replaces the videos you have now.</p>
+      <button class="row-btn" @click="triggerImport">
+        Import data <AppIcon name="next" :size="18" />
+      </button>
+      <input
+        ref="importInput"
+        type="file"
+        accept=".json"
+        class="hidden-file-input"
+        @change="importData"
+      >
+    </div>
+
+    <div>
+      <h2>Start over</h2>
+      <p>Deletes every video on this phone. You can’t undo it.</p>
+      <button class="clear-btn" @click="askingClear = true">Clear all data</button>
+    </div>
+  </section>
+
+  <BottomSheet v-if="askingClear" title="Delete everything?" :closable="false" @close="askingClear = false">
+    <div class="clear-question">
+      <h1>Delete everything?</h1>
+      <p>All your videos and their reviews will be gone from this phone.</p>
+      <button class="main-btn" @click="clearAll">Yes, delete everything</button>
+      <button class="plain-btn" @click="askingClear = false">Keep it</button>
+    </div>
+  </BottomSheet>
 
   <!-- Success/Error Messages -->
-  <div v-if="message" :class="['message', messageType]">
-    {{ message }}
-  </div>
+  <div v-if="message" :class="['message', messageType]" role="status">{{ message }}</div>
 </div>
 </template>
 
 <script>
+import AppIcon from './AppIcon.vue';
+import BottomSheet from './BottomSheet.vue';
+import PageHeader from './PageHeader.vue';
 import { videoStore } from '../stores/videoStore';
 import { videoFileStorage } from '../utils/videoStorage';
 
 export default {
 name: 'DataManagement',
+components: { AppIcon, BottomSheet, PageHeader },
 data() {
   return {
+    askingClear: false,
     message: '',
     messageType: '' // 'success' | 'error'
   };
@@ -150,9 +159,8 @@ methods: {
     }
   },
 
-  async confirmClear() {
-    const ok = window.confirm('This will permanently delete all videos and settings from this device. Continue?');
-    if (!ok) return;
+  async clearAll() {
+    this.askingClear = false;
 
     try {
       // Clear metadata
@@ -223,53 +231,50 @@ methods: {
 </script>
 
 <style scoped>
-.settings-title {
-font-size: 16px;
-font-weight: 600;
-text-align: center;
-margin-bottom: var(--space-lg);
-color: var(--text-secondary);
+section {
+padding: 22px 20px 20px;
+display: flex;
+flex-direction: column;
+gap: 26px;
+}
+h2 { font-size: 24px; }
+section p {
+margin: 6px 0 14px;
+font-size: 17px;
+color: var(--muted);
+}
+.clear-btn {
+min-height: 44px;
+border: 0;
+background: none;
+color: var(--red);
+font-weight: 800;
+text-decoration: underline;
+text-underline-offset: 3px;
 }
 
-.settings-card {
-background: var(--bg-secondary);
-border: 1px solid var(--bg-tertiary);
-border-radius: 48px;
-padding: var(--space-md);
-margin-bottom: var(--space-md);
-box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
+.clear-question h1 { font-size: 25px; }
+.clear-question p {
+margin: 10px 0 20px;
+font-size: 17px;
+color: var(--muted);
 }
-
-.settings-card h4 {
-text-align: center;
-margin-bottom: var(--space-sm);
-font-size: 16px;
-}
-
-.settings-card p {
-text-align: center;
-margin-bottom: var(--space-md);
-font-size: 14px;
-}
-
-.settings-card.danger {
-border-color: rgba(239, 68, 68, 0.4);
-}
-
-.btn { width: 100%; }
-
-.btn-danger {
-background: var(--accent-danger);
-color: white;
-}
+.clear-question .plain-btn { margin-top: 6px; }
 
 .message {
-padding: var(--space-md);
-border-radius: var(--radius-lg);
-margin-top: var(--space-md);
+position: fixed;
+left: 50%;
+bottom: calc(96px + env(safe-area-inset-bottom));
+z-index: 999; /* under open windows */
+width: max-content;
+max-width: calc(100% - 40px);
+transform: translateX(-50%);
+padding: 12px 22px;
+border-radius: 14px;
+background: var(--ink);
+color: var(--white);
+font-weight: 800;
 text-align: center;
-font-weight: 500;
 }
-.message.success { background: rgba(16, 185, 129, 0.15); color: var(--accent-success); }
-.message.error { background: rgba(239, 68, 68, 0.15); color: var(--accent-danger); }
+.message.error { background: var(--red); }
 </style>
