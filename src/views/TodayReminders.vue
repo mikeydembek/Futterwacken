@@ -50,12 +50,16 @@
     </section>
   </template>
 
+  <EditVideo v-if="editingVideo" :video="editingVideo" @close="editingVideo = null" />
+
   <!-- Video Player -->
   <VideoPlayer
     :video="selectedVideo"
     :is-open="isPlayerOpen"
     :show-mark-watched="!!selectedVideo && !selectedVideo.currentReminder.completed"
+    is-todays-review
     @close="closeVideoPlayer"
+    @edit="editingVideo = $event"
     @mark-watched="markVideoWatched"
   />
 </div>
@@ -64,6 +68,7 @@
 <script>
 import { videoStore } from '../stores/videoStore';
 import AppIcon from '../components/AppIcon.vue';
+import EditVideo from '../components/EditVideo.vue';
 import PageHeader from '../components/PageHeader.vue';
 import VideoButton from '../components/VideoButton.vue';
 import VideoPlayer from '../components/VideoPlayer.vue';
@@ -72,13 +77,14 @@ import dancePicture from '../assets/look/dance.jpg';
 
 export default {
 name: 'TodayReminders',
-components: { AppIcon, PageHeader, VideoButton, VideoPlayer },
+components: { AppIcon, EditVideo, PageHeader, VideoButton, VideoPlayer },
 inject: ['app'],
 data() {
   return {
     mainPicture,
     dancePicture,
     selectedVideo: null,
+    editingVideo: null,
     isPlayerOpen: false
   };
 },
