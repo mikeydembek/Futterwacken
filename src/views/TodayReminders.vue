@@ -13,14 +13,14 @@
 
     <div class="reviews">
       <h1>{{ heading }}</h1>
-      <div v-for="reminder in todaysVideos" :key="reminder.id + '-' + reminder.reminderIndex" class="review">
-        <button class="review-open" @click="openVideoPlayer(reminder)">
-          <span :class="['review-title', { done: reminder.currentReminder.completed }]">{{ reminder.title }}</span>
-          <span class="review-info">
-            <DayTag :day="reminder.currentReminder.day" />
-            {{ reminder.isFileUpload ? 'Uploaded' : 'Link' }}
-          </span>
-        </button>
+      <VideoButton
+        v-for="reminder in todaysVideos"
+        :key="reminder.id + '-' + reminder.reminderIndex"
+        :video="reminder"
+        :day="reminder.currentReminder.day"
+        :done="reminder.currentReminder.completed"
+        @open="openVideoPlayer(reminder)"
+      >
         <button
           :class="['check', { done: reminder.currentReminder.completed }]"
           :aria-pressed="reminder.currentReminder.completed ? 'true' : 'false'"
@@ -29,7 +29,7 @@
         >
           <AppIcon v-if="reminder.currentReminder.completed" name="check" />
         </button>
-      </div>
+      </VideoButton>
     </div>
   </template>
 
@@ -64,15 +64,15 @@
 <script>
 import { videoStore } from '../stores/videoStore';
 import AppIcon from '../components/AppIcon.vue';
-import DayTag from '../components/DayTag.vue';
 import PageHeader from '../components/PageHeader.vue';
+import VideoButton from '../components/VideoButton.vue';
 import VideoPlayer from '../components/VideoPlayer.vue';
 import mainPicture from '../assets/look/main.jpg';
 import dancePicture from '../assets/look/dance.jpg';
 
 export default {
 name: 'TodayReminders',
-components: { AppIcon, DayTag, PageHeader, VideoPlayer },
+components: { AppIcon, PageHeader, VideoButton, VideoPlayer },
 inject: ['app'],
 data() {
   return {
@@ -163,44 +163,9 @@ font-size: 25px;
 letter-spacing: -.02em;
 }
 
-.review {
-display: flex;
-align-items: center;
-gap: 8px;
-padding-right: 10px;
-border-radius: 14px;
-background: var(--box);
-}
-.review-open {
-flex: 1;
-min-width: 0;
-padding: 12px 0 12px 16px;
-border: 0;
-border-radius: 14px;
-background: none;
-display: flex;
-flex-direction: column;
-gap: 5px;
-text-align: left;
-}
-.review-title {
-font-size: 17px;
-line-height: 1.25;
-font-weight: 800;
-overflow-wrap: anywhere;
-}
-.review-title.done { color: var(--muted); }
-.review-info {
-display: flex;
-align-items: center;
-gap: 8px;
-font-size: 13px;
-font-weight: 700;
-color: var(--muted);
-}
-
 .check {
 flex: none;
+margin-right: 10px;
 width: 46px;
 height: 46px;
 border: 2px solid var(--faded);
