@@ -10,6 +10,9 @@
   <section>
     <h1>Futterwacken</h1>
     <p>Learn from videos by coming back to them. Add a video and the app shows it again on the right days, until you know it by heart.</p>
+    <a class="row-btn blue tutorial" :href="tutorialPage" target="_blank" rel="noopener">
+      Watch how it works, 1 minute <AppIcon name="video" />
+    </a>
 
     <h2>How to use it</h2>
     <ol class="steps">
@@ -81,6 +84,8 @@ import DayTag from './DayTag.vue';
 import VideoButton from './VideoButton.vue';
 import picture from '../assets/look/tree.jpg';
 
+const TUTORIAL_PAGE = 'https://www.youtube.com/shorts/Cx7VJk_ZfmU';
+
 export default {
 name: 'AboutSection',
 components: { AppIcon, DayTag, VideoButton },
@@ -88,6 +93,7 @@ inject: ['app'],
 data() {
   return {
     picture,
+    tutorialPage: TUTORIAL_PAGE,
     example: { title: 'Charleston basics' }
   };
 }
@@ -118,6 +124,7 @@ font-size: 17px;
 line-height: 1.5;
 }
 ol, ul { list-style: none; }
+.tutorial { margin-top: 18px; text-decoration: none; }
 
 /* Numbered steps, each with a small picture of the real thing */
 .steps { counter-reset: step; }
