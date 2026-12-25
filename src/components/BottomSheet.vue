@@ -3,7 +3,7 @@
   <div class="sheet" role="dialog" aria-modal="true" :aria-label="title">
     <div v-if="closable" class="sheet-head">
       <h1>{{ title }}</h1>
-      <button class="round-btn soft" aria-label="Close" @click="$emit('close')">
+      <button class="round-btn soft" :aria-label="$t('common.close')" @click="$emit('close')">
         <AppIcon name="close" />
       </button>
     </div>

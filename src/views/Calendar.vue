@@ -1,10 +1,10 @@
 <template>
 <div class="calendar-view">
   <PageHeader :title="monthYearDisplay" picture="watch" low>
-    <button class="round-btn" @click="previousMonth" aria-label="Previous month">
+    <button class="round-btn" @click="previousMonth" :aria-label="$t('calendar.previous')">
       <AppIcon name="back" />
     </button>
-    <button class="round-btn" @click="nextMonth" aria-label="Next month">
+    <button class="round-btn" @click="nextMonth" :aria-label="$t('calendar.next')">
       <AppIcon name="next" />
     </button>
   </PageHeader>
@@ -63,7 +63,7 @@
       :video="rem"
       @open="openPlayer(rem)"
     />
-    <p v-if="selectedDate && selectedDayReminders.length === 0">No videos for this day.</p>
+    <p v-if="selectedDate && selectedDayReminders.length === 0">{{ $t('calendar.none') }}</p>
   </section>
 
   <EditVideo v-if="editingVideo" :video="editingVideo" @close="editingVideo = null" />
@@ -80,6 +80,7 @@
 </template>
 
 <script>
+import { capitalise, formatDate, t } from '../i18n';
 import { videoStore } from '../stores/videoStore';
 import { getReviewsOn } from '../utils/schedule';
 import AppIcon from '../components/AppIcon.vue';
@@ -106,7 +107,6 @@ data() {
     maxDots: MAX_DOTS,
     swipeStart: null,
     slideClass: '', // which side the new month slides in from
-    weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 
     editingVideo: null,
 
@@ -116,10 +116,12 @@ data() {
   };
 },
 computed: {
-
+  weekdays() {
+    return t('calendar.weekdays').split(' ');
+  },
   monthYearDisplay() {
     const date = new Date(this.currentYear, this.currentMonth);
-    return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    return capitalise(formatDate(date, { month: 'long' })) + ' ' + this.currentYear;
   },
   // Column of the 1st; the week starts on Monday
   firstColumn() {
@@ -140,8 +142,8 @@ computed: {
         dayNumber: i,
         isToday: date.getTime() === today.getTime(),
         isPast: date < today,
-        label: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) +
-          ', ' + reminders.length + (reminders.length === 1 ? ' video' : ' videos'),
+        label: formatDate(date, { day: 'numeric', month: 'long' }) +
+          ', ' + t('video.count', { n: reminders.length }),
         reminders
       });
     }
@@ -153,16 +155,18 @@ computed: {
     return found ? found.reminders : [];
   },
   selectedDateDisplay() {
-    if (!this.selectedDate) return 'Tap a day to see its videos';
+    if (!this.selectedDate) return t('calendar.tapDay');
     const parts = this.selectedDate.split('-');
     const y = +parts[0];
     const m = +parts[1] - 1;
     const d = +parts[2];
     const date = new Date(y, m, d);
-    const text = date.toLocaleDateString('en-GB', {
+    const text = formatDate(date, {
       weekday: 'long', month: 'long', day: 'numeric'
     });
-    return this.selectedDate === this.getDateString(new Date()) ? 'Today, ' + text : text;
+    return this.selectedDate === this.getDateString(new Date()) 
+      ? t('calendar.today', { date: text })
+      : capitalise(text);
   }
 },
 methods: {

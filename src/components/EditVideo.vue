@@ -1,25 +1,26 @@
 <template>
-<BottomSheet title="Edit video" @close="$emit('close')">
+<BottomSheet :title="$t('edit.title')" @close="$emit('close')">
   <form class="form" novalidate @submit.prevent="save">
     <label class="field">
-      Title
-      <input type="text" v-model="title" maxlength="100" placeholder="Video title">
+      {{ $t('edit.name') }}
+      <input type="text" v-model="title" maxlength="100" :placeholder="$t('edit.nameHint')">
     </label>
     <label v-if="!video.isFileUpload" class="field">
-      Video link
+      {{ $t('edit.link') }}
       <input type="url" v-model="url" placeholder="https://youtube.com/watch?v=...">
     </label>
     <label class="field">
-      Notes
-      <textarea v-model="notes" maxlength="500" placeholder="What to watch for"></textarea>
+      {{ $t('edit.notes') }}
+      <textarea v-model="notes" maxlength="500" :placeholder="$t('add.notesHint')"></textarea>
     </label>
-    <button type="submit" class="main-btn" :disabled="!canSave">Save</button>
+    <button type="submit" class="main-btn" :disabled="!canSave">{{ $t('edit.save') }}</button>
   </form>
 </BottomSheet>
 </template>
 
 <script>
 import BottomSheet from './BottomSheet.vue';
+import { t } from '../i18n';
 import { videoStore } from '../stores/videoStore';
 
 export default {
@@ -48,7 +49,7 @@ methods: {
     const fields = { title: this.title.trim(), notes: this.notes.trim() };
     if (!this.video.isFileUpload) fields.url = this.url.trim();
     if (!videoStore.updateVideoFields(this.video.id, fields)) {
-      alert('Could not update this video. Please try again.');
+      alert(t('edit.failed'));
       return;
     }
     this.$emit('close');

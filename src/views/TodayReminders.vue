@@ -2,10 +2,10 @@
 <div class="today-view">
   <template v-if="todaysVideos.length > 0">
     <div class="hero">
-      <img :src="mainPicture" alt="The Mad Hatter dancing in front of a tree with books in its branches">
+      <img :src="mainPicture" :alt="$t('today.picture')">
       <div class="hero-row">
         <span class="logo">Futterwacken</span>
-        <button class="round-btn" aria-label="Settings" @click="app.openMenu()">
+        <button class="round-btn" :aria-label="$t('menu.title')" @click="app.openMenu()">
           <AppIcon name="menu" />
         </button>
       </div>
@@ -24,7 +24,7 @@
         <button
           :class="['check', { done: reminder.currentReminder.completed }]"
           :aria-pressed="reminder.currentReminder.completed ? 'true' : 'false'"
-          :aria-label="'Watched: ' + reminder.title"
+          :aria-label="$t('today.watched', { title: reminder.title })"
           @click="handleToggleWatched(reminder)"
         >
           <AppIcon v-if="reminder.currentReminder.completed" name="check" />
@@ -34,17 +34,17 @@
   </template>
 
   <template v-else>
-    <PageHeader title="Today" :subtitle="todayDate" />
+    <PageHeader :title="$t('tabs.today')" :subtitle="todayDate" />
     <section class="nothing">
-      <img :src="dancePicture" alt="The Mad Hatter dancing with open arms">
-      <h2>No videos for today</h2>
-      <p>{{ hasVideos ? 'Dance an old favourite, or learn something new.' : 'Add your first video and start learning.' }}</p>
+      <img :src="dancePicture" :alt="$t('today.nonePicture')">
+      <h2>{{ $t('today.none') }}</h2>
+      <p>{{ $t(hasVideos ? 'today.noneHasVideos' : 'today.noneFirst') }}</p>
       <div class="nothing-buttons">
         <button v-if="hasVideos" class="row-btn blue" @click="app.navigate('videos')">
-          Choose a video <AppIcon name="next" :size="18" />
+          {{ $t('today.choose') }} <AppIcon name="next" :size="18" />
         </button>
         <button :class="['row-btn', { blue: !hasVideos }]" @click="app.navigate('videos', { add: true })">
-          Add a new video <AppIcon name="next" :size="18" />
+          {{ $t('today.add') }} <AppIcon name="next" :size="18" />
         </button>
       </div>
     </section>
@@ -66,6 +66,7 @@
 </template>
 
 <script>
+import { capitalise, formatDate, t } from '../i18n';
 import { videoStore } from '../stores/videoStore';
 import AppIcon from '../components/AppIcon.vue';
 import EditVideo from '../components/EditVideo.vue';
@@ -95,14 +96,14 @@ computed: {
   },
   heading() {
     const left = this.todaysVideos.filter(v => !v.currentReminder.completed).length;
-    if (left === 0) return 'All danced for today!';
-    return left === 1 ? '1 video left for today' : left + ' videos for today';
+    if (left === 0) return t('today.allDone');
+    return t('today.left', { n: left });
   },
   hasVideos() {
     return videoStore.videos.length > 0;
   },
   todayDate() {
-    return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    return capitalise(formatDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' }));
   }
 },
 methods: {

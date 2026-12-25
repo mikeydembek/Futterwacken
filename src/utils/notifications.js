@@ -1,3 +1,5 @@
+import { getLanguage, t } from '../i18n';
+
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
 
 class NotificationManager {
@@ -137,6 +139,22 @@ class NotificationManager {
     }
   }
 
+  // The service worker can't read the app's texts, so it gets its reminder in
+  // the chosen language. bodies[n] is for n videos; bodies[0] is without a number.
+  async syncTextsToServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const bodies = [t('reminder.bodyNoCount')];
+    for (let n = 1; n <= 50; n++) bodies.push(t('reminder.body', { n }));
+    const texts = {
+      title: t('reminder.title'),
+      bodies,
+      open: t('reminder.open'),
+      dismiss: t('reminder.dismiss')
+    };
+    const registration = await navigator.serviceWorker.ready;
+    registration.active.postMessage({ type: 'CACHE_TEXTS', texts });
+  }
+
   checkNotificationTime() {
     if (!this.settings.enabled || this.permission !== 'granted') return;
     const now = new Date();
@@ -168,8 +186,8 @@ class NotificationManager {
       });
 
       if (pendingReminders.length > 0 && this.permission === 'granted') {
-        const title = 'Futterwacken Reminder';
-        const body = 'You have ' + pendingReminders.length + ' video' + (pendingReminders.length > 1 ? 's' : '') + ' to review today!';
+        const title = t('reminder.title');
+        const body = t('reminder.body', { n: pendingReminders.length });
         const isVisible = (typeof document !== 'undefined') && document.visibilityState === 'visible';
 
         if (isVisible) { this.showNotification(title, body); return !!strictReturnBoolean || true; }
@@ -234,7 +252,7 @@ class NotificationManager {
       // The server's key is the one that signs the pushes, so always use it.
       const serverKey = await this.getServerPublicKey();
       if (!serverKey) {
-        this.lastPushError = 'Could not get the push key from the server.';
+        this.lastPushError = t('notifications.noKey');
         return null;
       }
       const appServerKey = this._urlBase64ToUint8Array(serverKey);
@@ -310,7 +328,7 @@ class NotificationManager {
       await fetch('/api/update-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint, timezone: tz, hhmm, dueCounts: await this.computeDueCounts() })
+        body: JSON.stringify({ endpoint, timezone: tz, hhmm, language: getLanguage().code, dueCounts: await this.computeDueCounts() })
       });
     } catch (e) {
       console.error('updateServerSettings error:', e);
@@ -346,6 +364,7 @@ class NotificationManager {
           subscription,
           timezone,
           hhmm,
+          language: getLanguage().code,
           dueCounts: await this.computeDueCounts()
         })
       });
@@ -404,6 +423,7 @@ class NotificationManager {
           endpoint,
           timezone: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC',
           hhmm: this.settings.time,
+          language: getLanguage().code,
           dueCounts: await this.computeDueCounts()
         })
       });
@@ -438,7 +458,7 @@ class NotificationManager {
   // Ask the server to push to this device right now (tests the full path).
   async sendServerTestPush() {
     const sub = await this.subscribeToPush(this.settings.time);
-    if (!sub) return { ok: false, error: this.lastPushError || 'Could not subscribe this device for push.' };
+    if (!sub) return { ok: false, error: this.lastPushError || t('notifications.cannotSubscribe') };
     const endpoint = sub.endpoint;
     try {
       const res = await fetch('/api/test-push', {
@@ -470,7 +490,7 @@ class NotificationManager {
     if (this.permission !== 'granted') {
       const permission = await this.requestPermission();
       if (permission !== 'granted') {
-        alert('Please enable notifications in your browser settings to receive reminders.');
+        alert(t('notifications.pleaseEnable'));
         return false;
       }
     }
@@ -478,25 +498,25 @@ class NotificationManager {
       if ('serviceWorker' in navigator) {
         const registration = await navigator.serviceWorker.ready;
         if (registration.showNotification) {
-          await registration.showNotification('Test Notification 🎉', {
-            body: 'Great! You\'ll receive daily reminders at your set time, even when the app is closed.',
+          await registration.showNotification(t('reminder.testTitle'), {
+            body: t('reminder.testBody'),
             icon: '/icons/hat-192.png',
             badge: '/icons/hat-badge.png',
             tag: 'test-notification',
             requireInteraction: false,
             vibrate: [200, 100, 200],
-            actions: [{ action: 'close', title: 'Got it!' }]
+            actions: [{ action: 'close', title: t('reminder.testClose') }]
           });
           console.log('Test notification sent via Service Worker');
           return true;
         }
       }
-      this.showNotification('Test Notification 🎉', 'Notifications are working! Install the app for background reminders.', { tag: 'test-notification' });
+      this.showNotification(t('reminder.testTitle'), t('reminder.testBodyShort'), { tag: 'test-notification' });
       console.log('Test notification sent via Notification API');
       return true;
     } catch (error) {
       console.error('Error showing test notification:', error);
-      alert('Could not show notification. Please check your browser settings.');
+      alert(t('notifications.cannotShow'));
       return false;
     }
   }

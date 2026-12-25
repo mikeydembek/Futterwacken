@@ -1,5 +1,6 @@
 <template>
-<div class="app-shell">
+<WelcomePage v-if="welcoming" @done="welcoming = false" />
+<div v-else class="app-shell">
   <main ref="main" class="main-content">
     <Videos v-if="currentView === 'videos'" :start-adding="startAdding" />
     <TodayReminders v-else-if="currentView === 'today'" />
@@ -19,6 +20,8 @@
 // Imports
 import TabBar from './components/TabBar.vue';
 import SettingsMenu from './components/SettingsMenu.vue';
+import WelcomePage from './components/WelcomePage.vue';
+import { getLanguage, hasChosenLanguage } from './i18n';
 import Videos from './views/Videos.vue';
 import TodayReminders from './views/TodayReminders.vue';
 import Calendar from './views/Calendar.vue';
@@ -35,6 +38,7 @@ name: 'App',
 components: {
   TabBar,
   SettingsMenu,
+  WelcomePage,
   Videos,
   TodayReminders,
   Calendar,
@@ -54,11 +58,24 @@ provide() {
 },
 data() {
   return {
+    welcoming: !hasChosenLanguage(),
     currentView: 'today',
     lastTab: 'today',
     menuOpen: false,
     startAdding: false // open Videos with the "Add a video" page showing
   };
+},
+computed: {
+  languageCode() {
+    return getLanguage().code;
+  }
+},
+watch: {
+  // Reminders come in the chosen language too
+  languageCode() {
+    notificationManager.syncTextsToServiceWorker();
+    notificationManager.scheduleSyncPushState();
+  }
 },
 methods: {
   navigate(view, options) {
@@ -127,6 +144,7 @@ methods: {
   // Run an immediate reminder check and sync when app comes to foreground
   async onForeground() {
     await this.syncVideosToSW();
+    notificationManager.syncTextsToServiceWorker();
     await notificationManager.checkForNotifications();
     notificationManager.syncPushState();
   },

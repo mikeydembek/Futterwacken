@@ -73,35 +73,52 @@ self.addEventListener('sync', (event) => {
   }
 });
 
+// Reminder texts in the chosen language, sent by the app (src/utils/notifications.js)
+const ENGLISH_TEXTS = {
+  title: 'Futterwacken Reminder',
+  bodies: ['You have videos to review today!'],
+  open: 'Open App',
+  dismiss: 'Dismiss'
+};
+
+async function getTexts() {
+  try {
+    const cache = await caches.open(DATA_CACHE);
+    const saved = await cache.match('/api/texts');
+    return saved ? await saved.json() : ENGLISH_TEXTS;
+  } catch (_) {
+    return ENGLISH_TEXTS;
+  }
+}
+
 // NEW: Handle Web Push – display notification payload from server
 self.addEventListener('push', (event) => {
-  try {
-    let data = { title: 'Futterwacken Reminder', body: 'You have videos to review today!' };
-    if (event.data) {
-      try {
-        const json = event.data.json();
-        data.title = json.title || data.title;
-        data.body = json.body || data.body;
-      } catch (_) {
-        // if not JSON, fallback to text
-        data.body = event.data.text() || data.body;
-      }
-    }
-    event.waitUntil(
-      self.registration.showNotification(data.title, {
-        body: data.body,
-        icon: '/icons/hat-192.png',
-        badge: '/icons/hat-badge.png',
-        tag: 'futterwacken-reminder',
-        requireInteraction: false,
-        vibrate: [200, 100, 200],
-        data
-      })
-    );
-  } catch (e) {
-    console.error('Push event error:', e);
-  }
+  event.waitUntil(showPush(event).catch((e) => console.error('Push event error:', e)));
 });
+
+async function showPush(event) {
+  const texts = await getTexts();
+  const data = { title: texts.title, body: texts.bodies[0] };
+  if (event.data) {
+    try {
+      const json = event.data.json();
+      data.title = json.title || data.title;
+      data.body = json.body || data.body;
+    } catch (_) {
+      // if not JSON, fallback to text
+      data.body = event.data.text() || data.body;
+    }
+  }
+  await self.registration.showNotification(data.title, {
+    body: data.body,
+    icon: '/icons/hat-192.png',
+    badge: '/icons/hat-badge.png',
+    tag: 'futterwacken-reminder',
+    requireInteraction: false,
+    vibrate: [200, 100, 200],
+    data
+  });
+}
 
 // Function to check for reminders and show notification (when SW wakes via sync)
 async function checkAndNotify() {
@@ -138,16 +155,17 @@ async function checkAndNotify() {
     const pendingCount = todaysReminders.filter(r => !r.completed).length;
     
     if (pendingCount > 0) {
-      await self.registration.showNotification('Futterwacken Reminder', {
-        body: `You have ${pendingCount} video${pendingCount > 1 ? 's' : ''} to review today!`,
+      const texts = await getTexts();
+      await self.registration.showNotification(texts.title, {
+        body: texts.bodies[pendingCount] || texts.bodies[0],
         icon: '/icons/hat-192.png',
         badge: '/icons/hat-badge.png',
         tag: 'daily-reminder',
         requireInteraction: false,
         vibrate: [200, 100, 200],
         actions: [
-          { action: 'open', title: 'Open App' },
-          { action: 'dismiss', title: 'Dismiss' }
+          { action: 'open', title: texts.open },
+          { action: 'dismiss', title: texts.dismiss }
         ],
         data: { dateOfArrival: Date.now(), pendingCount }
       });
@@ -225,6 +243,12 @@ self.addEventListener('message', (event) => {
   console.log('Service Worker received message:', event.data);
   if (event.data && event.data.type === 'CHECK_REMINDERS') {
     event.waitUntil(checkAndNotify());
+  }
+  if (event.data && event.data.type === 'CACHE_TEXTS') {
+    event.waitUntil(
+      caches.open(DATA_CACHE).then((cache) =>
+        cache.put('/api/texts', new Response(JSON.stringify(event.data.texts))))
+    );
   }
   if (event.data && event.data.type === 'CACHE_VIDEOS') {
     event.waitUntil(

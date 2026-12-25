@@ -1,41 +1,42 @@
 <template>
 <div class="about-section">
   <div class="picture">
-    <img :src="picture" alt="A colourful tree with open books in its branches">
-    <button class="round-btn" aria-label="Back" @click="app.backToMenu()">
+    <img :src="picture" :alt="$t('about.picture')">
+    <button class="round-btn" :aria-label="$t('common.back')" @click="app.backToMenu()">
       <AppIcon name="back" />
     </button>
   </div>
 
   <section>
     <h1>Futterwacken</h1>
-    <p>Learn from videos by coming back to them. Add a video and the app shows it again on the right days, until you know it by heart.</p>
-    <a class="row-btn blue tutorial" :href="tutorialPage" target="_blank" rel="noopener">
-      Watch how it works, 1 minute <AppIcon name="video" />
+    <p>{{ $t('about.intro') }}</p>
+    <a class="row-btn blue tutorial" :href="tutorial.page" target="_blank" rel="noopener">
+      {{ $t('about.tutorial') }} <AppIcon name="video" />
     </a>
+    <p v-if="!tutorial.translated" class="tutorial-note">{{ $t('tutorial.inEnglish') }}</p>
 
-    <h2>How to use it</h2>
+    <h2>{{ $t('about.howTo') }}</h2>
     <ol class="steps">
       <li>
-        <h3>Add a video</h3>
-        <p>Open Videos and tap “Add a video”. Paste a link, or pick a video from your phone, and give it a title.</p>
+        <h3>{{ $t('add.title') }}</h3>
+        <p>{{ $t('about.addText', { videos: $t('tabs.videos'), add: $t('add.title') }) }}</p>
         <div class="figure" inert aria-hidden="true">
-          <span class="main-btn"><AppIcon name="plus" /> Add a video</span>
+          <span class="main-btn"><AppIcon name="plus" /> {{ $t('add.title') }}</span>
         </div>
       </li>
 
       <li>
-        <h3>Watch it on the right days</h3>
-        <p>Today shows what to watch. Tap a video to play it. It comes back on these days:</p>
+        <h3>{{ $t('about.watch') }}</h3>
+        <p>{{ $t('about.watchText', { today: $t('tabs.today') }) }}</p>
         <div class="figure days">
           <DayTag v-for="day in [1, 2, 5, 12, 42]" :key="day" :day="day" />
-          <span class="then">then every 30 days</span>
+          <span class="then">{{ $t('about.thenEvery') }}</span>
         </div>
       </li>
 
       <li>
-        <h3>Tick it off</h3>
-        <p>After watching, tap the circle next to the video, or “Mark as watched” under it.</p>
+        <h3>{{ $t('about.tick') }}</h3>
+        <p>{{ $t('about.tickText', { markWatched: $t('player.markWatched') }) }}</p>
         <div class="figure" inert aria-hidden="true">
           <VideoButton :video="example" :day="5" done>
             <span class="tick"><AppIcon name="check" /></span>
@@ -44,36 +45,36 @@
       </li>
 
       <li>
-        <h3>See what’s coming</h3>
-        <p>Every dot in the Calendar is a video. Tap a day to see its videos, and swipe to change the month.</p>
+        <h3>{{ $t('about.coming') }}</h3>
+        <p>{{ $t('about.comingText', { calendar: $t('tabs.calendar') }) }}</p>
         <div class="figure dots">
-          <span><i class="dot to-watch"></i> To watch</span>
-          <span><i class="dot watched"></i> Watched</span>
-          <span><i class="dot"></i> Not watched</span>
+          <span><i class="dot to-watch"></i> {{ $t('about.toWatch') }}</span>
+          <span><i class="dot watched"></i> {{ $t('about.watched') }}</span>
+          <span><i class="dot"></i> {{ $t('about.notWatched') }}</span>
         </div>
       </li>
 
       <li>
-        <h3>Get a reminder</h3>
-        <p>Turn on Notifications and pick a time. You get one reminder a day, only when there is something to watch.</p>
+        <h3>{{ $t('about.reminder') }}</h3>
+        <p>{{ $t('about.reminderText', { notifications: $t('notifications.title') }) }}</p>
         <button class="row-btn" @click="app.navigate('notifications')">
-          Notifications <AppIcon name="bell" :size="18" />
+          {{ $t('notifications.title') }} <AppIcon name="bell" :size="18" />
         </button>
       </li>
     </ol>
 
-    <h2>Under every video</h2>
+    <h2>{{ $t('about.under') }}</h2>
     <ul class="options">
-      <li><AppIcon name="edit" /> <span><b>Edit</b> changes the title, link or notes.</span></li>
-      <li><AppIcon name="eyeOff" /> <span><b>Don’t show again</b> stops the reviews. The video stays in your list.</span></li>
-      <li class="delete"><AppIcon name="trash" /> <span><b>Delete</b> removes the video for good.</span></li>
+      <li><AppIcon name="edit" /> <span><b>{{ $t('player.edit') }}</b> {{ $t('about.editDoes') }}</span></li>
+      <li><AppIcon name="eyeOff" /> <span><b>{{ $t('player.dontShow') }}</b> {{ $t('about.dontShowDoes') }}</span></li>
+      <li class="delete"><AppIcon name="trash" /> <span><b>{{ $t('player.delete') }}</b> {{ $t('about.deleteDoes') }}</span></li>
     </ul>
 
-    <h2>Good to know</h2>
-    <p>Missed a day? Nothing happens. Watch any video whenever you like.</p>
-    <p>Your videos are kept only on this phone. Backup saves your list to a file, but not the videos you uploaded.</p>
+    <h2>{{ $t('about.goodToKnow') }}</h2>
+    <p>{{ $t('about.missed') }}</p>
+    <p>{{ $t('about.kept', { backup: $t('backup.title') }) }}</p>
 
-    <p class="version">Version 1.0.0</p>
+    <p class="version">{{ $t('about.version', { version: '1.0.0' }) }}</p>
   </section>
 </div>
 </template>
@@ -83,19 +84,23 @@ import AppIcon from './AppIcon.vue';
 import DayTag from './DayTag.vue';
 import VideoButton from './VideoButton.vue';
 import picture from '../assets/look/tree.jpg';
-
-const TUTORIAL_PAGE = 'https://www.youtube.com/shorts/Cx7VJk_ZfmU';
+import { t } from '../i18n';
+import { getTutorial } from '../utils/tutorial';
 
 export default {
 name: 'AboutSection',
 components: { AppIcon, DayTag, VideoButton },
 inject: ['app'],
 data() {
-  return {
-    picture,
-    tutorialPage: TUTORIAL_PAGE,
-    example: { title: 'Charleston basics' }
-  };
+  return { picture };
+},
+computed: {
+  tutorial() {
+    return getTutorial();
+  },
+  example() {
+    return { title: t('about.example') };
+  }
 }
 };
 </script>
@@ -125,6 +130,7 @@ line-height: 1.5;
 }
 ol, ul { list-style: none; }
 .tutorial { margin-top: 18px; text-decoration: none; }
+.tutorial-note { margin-top: 8px; font-size: 15px; color: var(--muted); }
 
 /* Numbered steps, each with a small picture of the real thing */
 .steps { counter-reset: step; }
