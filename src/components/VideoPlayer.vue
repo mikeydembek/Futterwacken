@@ -1,23 +1,23 @@
 <template>
 <!-- Question before deleting -->
-<BottomSheet v-if="isOpen && askingDelete" title="Delete this video?" :closable="false" @close="askingDelete = false">
+<BottomSheet v-if="isOpen && askingDelete" :title="$t('player.askDelete')" :closable="false" @close="askingDelete = false">
   <div class="delete-question">
-    <h1>Delete this video?</h1>
-    <p>“{{ storedVideo.title }}” and all its reviews will be gone from this phone.</p>
-    <button class="main-btn" @click="deleteVideo">Yes, delete</button>
-    <button class="plain-btn" @click="askingDelete = false">Keep it</button>
+    <h1>{{ $t('player.askDelete') }}</h1>
+    <p>{{ $t('player.askDeleteText', { title: storedVideo.title }) }}</p>
+    <button class="main-btn" @click="deleteVideo">{{ $t('player.yesDelete') }}</button>
+    <button class="plain-btn" @click="askingDelete = false">{{ $t('common.keep') }}</button>
   </div>
 </BottomSheet>
 
 <BottomSheet v-else-if="isOpen && video" :title="video.title" @close="close">
   <p v-if="isTodaysReview" class="review-info">
     <DayTag :day="video.currentReminder.day" />
-    {{ video.isFileUpload ? 'Uploaded' : 'Link' }}
+    {{ $t(video.isFileUpload ? 'video.uploaded' : 'video.link') }}
   </p>
 
   <div class="screen">
     <!-- Loading indicator -->
-    <p v-if="isLoadingVideo" class="screen-text">Loading video…</p>
+    <p v-if="isLoadingVideo" class="screen-text">{{ $t('player.loading') }}</p>
 
     <!-- Video element for uploaded files -->
     <video
@@ -29,14 +29,14 @@
       @loadedmetadata="handleVideoLoaded"
       @error="handleVideoError"
     >
-      Your browser does not support the video tag.
+      {{ $t('player.unsupported') }}
     </video>
 
     <!-- YouTube said no: say why and offer YouTube itself -->
     <div v-else-if="youtubeId && youtubeError" class="screen-text" role="alert">
       <p>{{ youtubeError }}</p>
       <div class="screen-buttons">
-        <a :href="youtubePage" target="_blank" rel="noopener">Watch on YouTube <AppIcon name="link" :size="18" /></a>
+        <a :href="youtubePage" target="_blank" rel="noopener">{{ $t('player.onYouTube') }} <AppIcon name="link" :size="18" /></a>
       </div>
     </div>
 
@@ -54,12 +54,12 @@
 
     <!-- Error state for failed or missing video -->
     <div v-else-if="videoError" class="screen-text">
-      <h2>Unable to play video</h2>
+      <h2>{{ $t('player.cannotPlay') }}</h2>
       <p>{{ errorMessage }}</p>
       <div class="screen-buttons">
-        <button @click="retryLoad">Try again</button>
+        <button @click="retryLoad">{{ $t('player.tryAgain') }}</button>
         <!-- Pick the file again, only for uploaded videos -->
-        <button v-if="video.isFileUpload || video.localFile" @click="openFilePicker">Find the file</button>
+        <button v-if="video.isFileUpload || video.localFile" @click="openFilePicker">{{ $t('player.findFile') }}</button>
       </div>
       <input
         ref="filePicker"
@@ -72,29 +72,29 @@
 
     <!-- External link fallback -->
     <div v-else class="screen-text">
-      <p>This video plays on its own website.</p>
+      <p>{{ $t('player.ownWebsite') }}</p>
       <div class="screen-buttons">
-        <a :href="video.url" target="_blank" rel="noopener">Open video <AppIcon name="link" :size="18" /></a>
+        <a :href="video.url" target="_blank" rel="noopener">{{ $t('player.open') }} <AppIcon name="link" :size="18" /></a>
       </div>
     </div>
   </div>
 
   <!-- Always there, in case the player above does not work -->
   <p v-if="youtubeId && !youtubeError" class="youtube-link">
-    <a :href="youtubePage" target="_blank" rel="noopener">Not playing? Watch on YouTube</a>
+    <a :href="youtubePage" target="_blank" rel="noopener">{{ $t('player.notPlaying') }}</a>
   </p>
 
   <button v-if="showMarkWatched && !stopped" class="main-btn mark-watched" @click="markWatchedAndClose">
-    <AppIcon name="check" /> Mark as watched
+    <AppIcon name="check" /> {{ $t('player.markWatched') }}
   </button>
 
   <!-- What you can do with this video -->
   <div class="options">
-    <button @click="editVideo"><AppIcon name="edit" /> Edit</button>
-    <button class="delete" @click="askingDelete = true"><AppIcon name="trash" /> Delete</button>
+    <button @click="editVideo"><AppIcon name="edit" /> {{ $t('player.edit') }}</button>
+    <button class="delete" @click="askingDelete = true"><AppIcon name="trash" /> {{ $t('player.delete') }}</button>
     <button @click="toggleStopped">
       <AppIcon :name="stopped ? 'eye' : 'eyeOff'" />
-      {{ stopped ? 'Show again' : 'Don’t show again' }}
+      {{ $t(stopped ? 'player.showAgain' : 'player.dontShow') }}
     </button>
   </div>
   <p class="review-status" role="status">{{ reviewStatus }}</p>
@@ -107,6 +107,7 @@
 import AppIcon from './AppIcon.vue';
 import BottomSheet from './BottomSheet.vue';
 import DayTag from './DayTag.vue';
+import { formatDate, t } from '../i18n';
 import { videoFileStorage } from '../utils/videoStorage';
 import { videoStore } from '../stores/videoStore';
 import { getNextReview, isStopped } from '../utils/schedule';
@@ -163,11 +164,11 @@ computed: {
     return !!this.storedVideo && isStopped(this.storedVideo);
   },
   reviewStatus() {
-    if (this.stopped) return "This video won't come up for review.";
+    if (this.stopped) return t('player.stopped');
     const next = this.storedVideo && getNextReview(this.storedVideo);
     if (!next) return '';
-    return 'Next review: ' + new Date(next.date).toLocaleDateString('en-GB', {
-      day: 'numeric', month: 'long'
+    return t('player.next', {
+      date: formatDate(next.date, { day: 'numeric', month: 'long' })
     });
   },
 
@@ -244,12 +245,12 @@ methods: {
       } else {
         // Missing file after restore/import
         this.videoError = true;
-        this.errorMessage = 'This uploaded video file is missing on this device. Please locate the original file to reattach it.';
+        this.errorMessage = t('player.fileMissing');
       }
     } catch (error) {
       console.error('Error loading video file:', error);
       this.videoError = true;
-      this.errorMessage = 'Failed to load video file. Please try again.';
+      this.errorMessage = t('player.loadFailed');
     } finally {
       this.isLoadingVideo = false;
     }
@@ -261,7 +262,7 @@ methods: {
     this.errorMessage = '';
     
     if (this.retryCount > 3) {
-      this.errorMessage = 'Maximum retry attempts reached. Please re-upload or reattach the video.';
+      this.errorMessage = t('player.tooManyTries');
       this.videoError = true;
       return;
     }
@@ -309,7 +310,7 @@ methods: {
       await this.loadVideoFile();
     } catch (err) {
       console.error('Reattach failed:', err);
-      this.errorMessage = 'Could not attach this file. Please try again.';
+      this.errorMessage = t('player.attachFailed');
       this.videoError = true;
     } finally {
       if (this.$refs.filePicker) this.$refs.filePicker.value = '';
@@ -348,7 +349,7 @@ methods: {
       await videoStore.deleteVideo(video.id);
     } catch (e) {
       console.error('Delete failed:', e);
-      alert('Failed to delete this video. Please try again.');
+      alert(t('player.deleteFailed'));
     }
   },
 
@@ -366,9 +367,9 @@ methods: {
     console.error('Video playback error:', e);
     
     if (this.video && (this.video.isFileUpload || this.video.localFile)) {
-      this.errorMessage = 'Unable to play this uploaded file. It may be missing on this device. Please locate the original file and reattach it.';
+      this.errorMessage = t('player.fileFailed');
     } else {
-      this.errorMessage = 'Unable to play this video. Please check the URL or try again.';
+      this.errorMessage = t('player.linkFailed');
     }
     
     this.videoError = true;

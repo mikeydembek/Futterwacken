@@ -1,15 +1,15 @@
 <template>
-<header :class="['page-header', { 'with-back': back, low }]">
+<header :class="['page-header', { 'with-back': back, low, long: title.length > LONG_TITLE }]">
   <img class="wall" :src="wall" alt="">
   <img v-if="picture" :class="['picture', 'picture-' + picture]" :src="pictures[picture]" alt="">
 
   <div class="content">
-    <button v-if="back" class="round-btn" aria-label="Back" @click="app.backToMenu()">
+    <button v-if="back" class="round-btn" :aria-label="$t('common.back')" @click="app.backToMenu()">
       <AppIcon name="back" />
     </button>
     <div v-else class="top-row">
       <span class="logo">Futterwacken</span>
-      <button class="round-btn" aria-label="Settings" @click="app.openMenu()">
+      <button class="round-btn" :aria-label="$t('menu.title')" @click="app.openMenu()">
         <AppIcon name="menu" />
       </button>
     </div>
@@ -36,6 +36,9 @@ import watch from '../assets/look/watch.webp';
 import bell from '../assets/look/bell.webp';
 import chest from '../assets/look/chest.webp';
 
+// Longer titles, such as "Benachrichtigungen", get smaller letters to stay clear of the picture
+const LONG_TITLE = 13;
+
 // Painted header of a page: a wall with an object on it, and a striped edge
 export default {
 name: 'PageHeader',
@@ -51,7 +54,7 @@ props: {
   low: { type: Boolean, default: false }
 },
 data() {
-  return { wall, strip, pictures: { reel, watch, bell, chest } };
+  return { LONG_TITLE, wall, strip, pictures: { reel, watch, bell, chest } };
 }
 };
 </script>
@@ -114,10 +117,12 @@ font-size: 42px;
 line-height: 1.1;
 letter-spacing: -.02em;
 }
-.with-back h1 { font-size: 36px; margin-top: 6px; }
+.with-back h1 { font-size: 32px; margin-top: 6px; }
 .low .title-row { margin-top: 46px; }
 .low h1 { font-size: 30px; }
 .titles p { margin-top: 4px; font-size: 16px; }
+
+.with-back.long h1 { font-size: 25px; }
 
 /* Narrow phones: keep the picture clear of the words */
 @media (max-width: 379px) {
@@ -125,7 +130,6 @@ letter-spacing: -.02em;
 .picture-watch { right: 78px; height: 84px; }
 .picture-bell { right: 16px; height: 104px; }
 .picture-chest { right: 16px; height: 110px; }
-.with-back h1 { font-size: 32px; }
 .low h1 { font-size: 25px; }
 }
 </style>

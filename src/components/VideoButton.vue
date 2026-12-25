@@ -11,7 +11,7 @@
     <span :class="['video-name', { done }]">{{ video.title }}</span>
     <span class="video-info">
       <DayTag v-if="day" :day="day" />
-      {{ video.isFileUpload ? 'Uploaded' : 'Link' }}
+      {{ $t(video.isFileUpload ? 'video.uploaded' : 'video.link') }}
     </span>
   </button>
   <!-- A second control on the same button, such as the "watched" circle -->

@@ -1,10 +1,10 @@
 <template>
 <div class="videos-view">
-  <PageHeader title="Videos" :subtitle="countText" picture="reel" />
+  <PageHeader :title="$t('tabs.videos')" :subtitle="countText" picture="reel" />
 
   <div class="library">
     <button class="main-btn" @click="adding = true">
-      <AppIcon name="plus" /> Add a video
+      <AppIcon name="plus" /> {{ $t('add.title') }}
     </button>
 
     <div class="search-box">
@@ -12,14 +12,14 @@
       <input
         type="search"
         v-model="searchQuery"
-        placeholder="Search"
-        aria-label="Search videos"
+        :placeholder="$t('videos.search')"
+        :aria-label="$t('videos.searchLabel')"
         autocomplete="off"
         autocorrect="off"
         autocapitalize="off"
         spellcheck="false"
       >
-      <button v-if="searchQuery" aria-label="Clear search" @click="searchQuery = ''">
+      <button v-if="searchQuery" :aria-label="$t('videos.clearSearch')" @click="searchQuery = ''">
         <AppIcon name="close" />
       </button>
     </div>
@@ -28,8 +28,8 @@
       <VideoButton v-for="v in filteredVideos" :key="v.id" :video="v" @open="openPlayer(v)" />
     </div>
 
-    <p v-if="allVideos.length === 0" class="note">No videos yet. Add your first one above.</p>
-    <p v-else-if="filteredVideos.length === 0" class="note">No videos match your search.</p>
+    <p v-if="allVideos.length === 0" class="note">{{ $t('videos.empty') }}</p>
+    <p v-else-if="filteredVideos.length === 0" class="note">{{ $t('videos.noMatch') }}</p>
   </div>
 
   <AddVideo v-if="adding" @close="adding = false" @saved="onSaved" />
@@ -44,11 +44,12 @@
     @edit="editingVideo = $event"
   />
 
-  <div v-if="justSaved" class="toast" role="status">Saved!</div>
+  <div v-if="justSaved" class="toast" role="status">{{ $t('videos.saved') }}</div>
 </div>
 </template>
 
 <script>
+import { t } from '../i18n';
 import { videoStore } from '../stores/videoStore';
 import AddVideo from './AddVideo.vue';
 import AppIcon from '../components/AppIcon.vue';
@@ -93,9 +94,10 @@ computed: {
     });
   },
   countText() {
-    const all = this.allVideos.length;
-    const total = all === 1 ? '1 video' : all + ' videos';
-    return this.searchQuery.trim() ? this.filteredVideos.length + ' of ' + total : total;
+    const total = t('video.count', { n: this.allVideos.length });
+    return this.searchQuery.trim()
+      ? t('videos.found', { found: this.filteredVideos.length, total })
+      : total;
   }
 },
 methods: {

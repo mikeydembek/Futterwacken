@@ -30,6 +30,8 @@ export async function ensureTable(sql) {
   `;
   // due_counts: JSON object { "YYYY-MM-DD": number of reviews due that day }
   await sql`ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS due_counts TEXT;`;
+  // language: code from src/i18n/translate.js; empty for devices that never sent one
+  await sql`ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS language TEXT;`;
   tableReady = true;
 }
 

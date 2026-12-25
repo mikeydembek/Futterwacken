@@ -1,30 +1,30 @@
 <template>
-<div class="add-page" role="dialog" aria-modal="true" aria-label="Add a video">
+<div class="add-page" role="dialog" aria-modal="true" :aria-label="$t('add.title')">
   <div class="add-scroll">
     <div class="picture">
-      <img :src="picture" alt="An open book, an ink bottle and a green feather pen">
-      <button class="round-btn" aria-label="Back" @click="$emit('close')">
+      <img :src="picture" :alt="$t('add.picture')">
+      <button class="round-btn" :aria-label="$t('common.back')" @click="$emit('close')">
         <AppIcon name="back" />
       </button>
     </div>
 
     <form id="add-video-form" class="form" novalidate @submit.prevent="saveVideo">
-      <h1>Add a video</h1>
+      <h1>{{ $t('add.title') }}</h1>
 
       <div class="modes">
-        <button type="button" :class="{ on: mode === 'link' }" :aria-pressed="mode === 'link'" @click="setMode('link')">Video link</button>
-        <button type="button" :class="{ on: mode === 'file' }" :aria-pressed="mode === 'file'" @click="setMode('file')">From device</button>
+        <button type="button" :class="{ on: mode === 'link' }" :aria-pressed="mode === 'link'" @click="setMode('link')">{{ $t('add.modeLink') }}</button>
+        <button type="button" :class="{ on: mode === 'file' }" :aria-pressed="mode === 'file'" @click="setMode('file')">{{ $t('add.modeFile') }}</button>
       </div>
 
       <label v-if="mode === 'link'" class="field">
-        Link
-        <input type="url" v-model="videoUrl" placeholder="Paste a YouTube or video link">
+        {{ $t('add.link') }}
+        <input type="url" v-model="videoUrl" :placeholder="$t('add.linkHint')">
       </label>
 
       <div v-else class="field">
-        File
+        {{ $t('add.file') }}
         <button type="button" class="row-btn" @click="triggerFileInput">
-          <span class="file-name">{{ selectedFile ? selectedFile.name : 'Choose a video' }}</span>
+          <span class="file-name">{{ selectedFile ? selectedFile.name : $t('add.chooseFile') }}</span>
           <AppIcon name="file" :size="18" />
         </button>
         <input
@@ -37,13 +37,13 @@
       </div>
 
       <label class="field">
-        Title
-        <input type="text" v-model="videoTitle" placeholder="What will you learn?" maxlength="100">
+        {{ $t('add.name') }}
+        <input type="text" v-model="videoTitle" :placeholder="$t('add.nameHint')" maxlength="100">
       </label>
 
       <label class="field">
-        Notes (optional)
-        <textarea v-model="videoNotes" placeholder="What to watch for" maxlength="500"></textarea>
+        {{ $t('add.notes') }}
+        <textarea v-model="videoNotes" :placeholder="$t('add.notesHint')" maxlength="500"></textarea>
       </label>
 
       <p v-if="errorMessage" class="error-text" role="alert">{{ errorMessage }}</p>
@@ -52,7 +52,7 @@
 
   <div class="save-bar">
     <button type="submit" form="add-video-form" class="main-btn" :disabled="!canSave || saving">
-      {{ saving ? 'Saving…' : 'Save video' }}
+      {{ $t(saving ? 'add.saving' : 'add.save') }}
     </button>
   </div>
 </div>
@@ -61,6 +61,7 @@
 <script>
 import AppIcon from '../components/AppIcon.vue';
 import picture from '../assets/look/book.jpg';
+import { t } from '../i18n';
 import { videoStore } from '../stores/videoStore';
 import { videoFileStorage } from '../utils/videoStorage';
 
@@ -105,11 +106,11 @@ methods: {
     // basic checks
     const max = 500 * 1024 * 1024;
     if (file.size > max) {
-      this.errorMessage = 'File too large (max 500MB)';
+      this.errorMessage = t('add.tooLarge');
       return;
     }
     if (!file.type.startsWith('video/')) {
-      this.errorMessage = 'Please select a video file';
+      this.errorMessage = t('add.notVideo');
       return;
     }
     this.selectedFile = file;
@@ -156,7 +157,7 @@ methods: {
       this.$emit('saved');
     } catch (e) {
       console.error('Error saving video:', e);
-      this.errorMessage = 'Failed to save video: ' + e.message;
+      this.errorMessage = t('add.failed', { error: e.message });
     } finally {
       this.saving = false;
     }

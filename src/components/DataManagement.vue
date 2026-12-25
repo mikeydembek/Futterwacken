@@ -1,21 +1,21 @@
 <template>
 <div class="data-management">
-  <PageHeader title="Backup" picture="chest" back />
+  <PageHeader :title="$t('backup.title')" picture="chest" back />
 
   <section>
     <div>
-      <h2>Save a copy</h2>
-      <p>Puts your video list in a file you can keep.</p>
+      <h2>{{ $t('backup.save') }}</h2>
+      <p>{{ $t('backup.saveText') }}</p>
       <button class="row-btn blue" @click="exportData">
-        Export data <AppIcon name="file" :size="18" />
+        {{ $t('backup.export') }} <AppIcon name="file" :size="18" />
       </button>
     </div>
 
     <div>
-      <h2>Bring it back</h2>
-      <p>Opens a file you saved before. It replaces the videos you have now.</p>
+      <h2>{{ $t('backup.restore') }}</h2>
+      <p>{{ $t('backup.restoreText') }}</p>
       <button class="row-btn" @click="triggerImport">
-        Import data <AppIcon name="next" :size="18" />
+        {{ $t('backup.import') }} <AppIcon name="next" :size="18" />
       </button>
       <input
         ref="importInput"
@@ -27,18 +27,18 @@
     </div>
 
     <div>
-      <h2>Start over</h2>
-      <p>Deletes every video on this phone. You can’t undo it.</p>
-      <button class="clear-btn" @click="askingClear = true">Clear all data</button>
+      <h2>{{ $t('backup.startOver') }}</h2>
+      <p>{{ $t('backup.startOverText') }}</p>
+      <button class="clear-btn" @click="askingClear = true">{{ $t('backup.clear') }}</button>
     </div>
   </section>
 
-  <BottomSheet v-if="askingClear" title="Delete everything?" :closable="false" @close="askingClear = false">
+  <BottomSheet v-if="askingClear" :title="$t('backup.askClear')" :closable="false" @close="askingClear = false">
     <div class="clear-question">
-      <h1>Delete everything?</h1>
-      <p>All your videos and their reviews will be gone from this phone.</p>
-      <button class="main-btn" @click="clearAll">Yes, delete everything</button>
-      <button class="plain-btn" @click="askingClear = false">Keep it</button>
+      <h1>{{ $t('backup.askClear') }}</h1>
+      <p>{{ $t('backup.askClearText') }}</p>
+      <button class="main-btn" @click="clearAll">{{ $t('backup.yesClear') }}</button>
+      <button class="plain-btn" @click="askingClear = false">{{ $t('common.keep') }}</button>
     </div>
   </BottomSheet>
 
@@ -51,6 +51,7 @@
 import AppIcon from './AppIcon.vue';
 import BottomSheet from './BottomSheet.vue';
 import PageHeader from './PageHeader.vue';
+import { t } from '../i18n';
 import { videoStore } from '../stores/videoStore';
 import { videoFileStorage } from '../utils/videoStorage';
 
@@ -90,10 +91,10 @@ methods: {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      this.showMessage('Backup exported successfully.', 'success');
+      this.showMessage(t('backup.exported'), 'success');
     } catch (e) {
       console.error('Export failed:', e);
-      this.showMessage('Export failed. Please try again.', 'error');
+      this.showMessage(t('backup.exportFailed'), 'error');
     }
   },
 
@@ -111,7 +112,7 @@ methods: {
       if (!file) return;
 
       if (file.type && file.type.indexOf('json') === -1 && file.name.toLowerCase().slice(-5) !== '.json') {
-        this.showMessage('Please select a valid JSON file.', 'error');
+        this.showMessage(t('backup.notJson'), 'error');
         return;
       }
 
@@ -125,7 +126,7 @@ methods: {
       try {
         parsed = JSON.parse(text);
       } catch (e) {
-        this.showMessage('Invalid JSON file.', 'error');
+        this.showMessage(t('backup.badJson'), 'error');
         return;
       }
 
@@ -135,7 +136,7 @@ methods: {
       } else if (parsed && Array.isArray(parsed.videos)) {
         payloadStr = JSON.stringify(parsed.videos);
       } else {
-        this.showMessage('Backup does not contain a valid videos list.', 'error');
+        this.showMessage(t('backup.noList'), 'error');
         return;
       }
 
@@ -146,13 +147,13 @@ methods: {
         await videoStore.loadVideos();
         // Optionally sync to Service Worker (non-invasive)
         this.maybeSyncServiceWorker();
-        this.showMessage('Backup restored successfully.', 'success');
+        this.showMessage(t('backup.restored'), 'success');
       } else {
-        this.showMessage('Import failed. Please check the file and try again.', 'error');
+        this.showMessage(t('backup.importFailed'), 'error');
       }
     } catch (e) {
       console.error('Import error:', e);
-      this.showMessage('Import failed due to an unexpected error.', 'error');
+      this.showMessage(t('backup.importError'), 'error');
     } finally {
       // Reset file input
       if (this.$refs.importInput) this.$refs.importInput.value = '';
@@ -177,10 +178,10 @@ methods: {
       // Optionally notify the SW that data is now empty
       this.maybeSyncServiceWorker();
 
-      this.showMessage('All data cleared successfully.', 'success');
+      this.showMessage(t('backup.cleared'), 'success');
     } catch (e) {
       console.error('Clear data failed:', e);
-      this.showMessage('Failed to clear data. Please try again.', 'error');
+      this.showMessage(t('backup.clearFailed'), 'error');
     }
   },
 

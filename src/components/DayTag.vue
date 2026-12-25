@@ -1,5 +1,5 @@
 <template>
-<span :class="['day-tag', colour]">Day {{ day }}</span>
+<span :class="['day-tag', colour]">{{ $t('video.day', { day }) }}</span>
 </template>
 
 <script>

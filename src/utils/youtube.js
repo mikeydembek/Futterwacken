@@ -1,4 +1,5 @@
 // Finds the video in any kind of YouTube link and listens for player errors.
+import { t } from '../i18n';
 
 const YOUTUBE_LINK = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:shorts\/|live\/|embed\/|v\/|watch\/?\?(?:\S*?&)?v=))([\w-]{11})(?![\w-])/i;
 
@@ -20,9 +21,9 @@ export function getYouTubeEmbed(id, autoplay) {
 // Why YouTube refused to play, in plain words
 // Codes: developers.google.com/youtube/iframe_api_reference#onError
 export function describeYouTubeError(code) {
-  if (code === 100) return 'This video was removed from YouTube or made private.';
-  if (code === 101 || code === 150) return 'The owner of this video only lets it play on YouTube.';
-  return 'YouTube could not play this video here (error ' + code + ').';
+  if (code === 100) return t('youtube.removed');
+  if (code === 101 || code === 150) return t('youtube.onlyThere');
+  return t('youtube.failed', { code });
 }
 
 // Calls onError(code) when the player in this iframe reports an error.

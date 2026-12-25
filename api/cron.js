@@ -1,4 +1,5 @@
 import { getSql, ensureTable, getWebPush } from './_lib/db.js';
+import { translate } from '../src/i18n/translate.js';
 
 // Called by the Vercel schedule in vercel.json (every 15 minutes, with up to
 // 15 minutes of jitter on the Hobby plan). For each device it sends one
@@ -24,7 +25,7 @@ export default async function handler(req, res) {
     const sql = getSql();
     await ensureTable(sql);
     const webpush = getWebPush();
-    const rows = await sql`SELECT id, subscription_json, timezone, hhmm, last_sent_date, due_counts FROM subscriptions;`;
+    const rows = await sql`SELECT id, subscription_json, timezone, hhmm, last_sent_date, due_counts, language FROM subscriptions;`;
 
     let sent = 0;
     let skipped = 0;
@@ -46,13 +47,13 @@ export default async function handler(req, res) {
       }
 
       const body = count
-        ? `You have ${count} video${count > 1 ? 's' : ''} to review today!`
-        : 'You have videos to review today!';
+        ? translate(row.language, 'reminder.body', { n: count })
+        : translate(row.language, 'reminder.bodyNoCount');
 
       try {
         await webpush.sendNotification(
           JSON.parse(row.subscription_json),
-          JSON.stringify({ title: 'Futterwacken Reminder', body }),
+          JSON.stringify({ title: translate(row.language, 'reminder.title'), body }),
           { TTL: 6 * 3600 }
         );
         await sql`UPDATE subscriptions SET last_sent_date = ${date}, updated_at = NOW() WHERE id = ${row.id};`;

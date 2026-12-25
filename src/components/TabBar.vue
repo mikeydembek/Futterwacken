@@ -1,5 +1,5 @@
 <template>
-<nav class="tab-bar" aria-label="Main menu">
+<nav class="tab-bar" :aria-label="$t('tabs.menu')">
   <button
     v-for="tab in tabs"
     :key="tab.id"
@@ -8,7 +8,7 @@
     @click="$emit('change-tab', tab.id)"
   >
     <AppIcon :name="tab.icon" :size="24" />
-    {{ tab.label }}
+    {{ $t('tabs.' + tab.id) }}
   </button>
 </nav>
 </template>
@@ -29,9 +29,9 @@ emits: ['change-tab'],
 data() {
   return {
     tabs: [
-      { id: 'videos', label: 'Videos', icon: 'video' },
-      { id: 'today', label: 'Today', icon: 'hat' },
-      { id: 'calendar', label: 'Calendar', icon: 'calendar' }
+      { id: 'videos', icon: 'video' },
+      { id: 'today', icon: 'hat' },
+      { id: 'calendar', icon: 'calendar' }
     ]
   };
 }
