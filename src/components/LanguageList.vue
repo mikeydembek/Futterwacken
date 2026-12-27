@@ -46,7 +46,7 @@ display: flex;
 flex-direction: column;
 gap: 8px;
 }
-.flag { flex: none; width: 48px; height: 36px; }
+.flag { flex: none; width: 32px; height: 24px; }
 .name { flex: 1; }
 .on { background: var(--yellow); }
 .on .app-icon { stroke-width: 3; }
