@@ -29,6 +29,7 @@ class NotificationManager {
     this.settings = { ...this.settings, ...settings };
     localStorage.setItem('notificationSettings', JSON.stringify(this.settings));
     this.scheduleDailyCheck();
+    this.syncSettingsToServiceWorker();
 
     // NEW: if enabled & granted, update server with new time
     if (this.settings.enabled && this.permission === 'granted') {
@@ -155,6 +156,14 @@ class NotificationManager {
     registration.active.postMessage({ type: 'CACHE_TEXTS', texts });
   }
 
+  // The service worker also checks for videos when the app is closed, so it
+  // has to know when the daily reminder is turned off.
+  async syncSettingsToServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const registration = await navigator.serviceWorker.ready;
+    registration.active.postMessage({ type: 'CACHE_SETTINGS', settings: { enabled: !!this.settings.enabled } });
+  }
+
   checkNotificationTime() {
     if (!this.settings.enabled || this.permission !== 'granted') return;
     const now = new Date();
@@ -172,6 +181,7 @@ class NotificationManager {
   }
 
   async checkForNotifications(strictReturnBoolean) {
+    if (!this.settings.enabled) return !!strictReturnBoolean ? false : undefined;
     try {
       const mod = await import('../stores/videoStore');
       const videoStore = mod.videoStore;
@@ -387,6 +397,9 @@ class NotificationManager {
   // { "2026-12-21": 2 }. The server uses this to only send a reminder on days
   // that actually have something to review, with the right count.
   async computeDueCounts() {
+    // "Test the daily reminder" signs this device up even when the reminder is
+    // off; with no days to remind about, the server sends nothing after the test.
+    if (!this.settings.enabled) return {};
     const storeMod = await import('../stores/videoStore');
     const scheduleMod = await import('./schedule');
     const videos = storeMod.videoStore.videos || [];
