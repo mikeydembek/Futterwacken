@@ -91,6 +91,17 @@ async function getTexts() {
   }
 }
 
+// False once the app says "Daily reminder" is off
+async function remindersEnabled() {
+  try {
+    const cache = await caches.open(DATA_CACHE);
+    const saved = await cache.match('/api/settings');
+    return saved ? (await saved.json()).enabled !== false : true;
+  } catch (_) {
+    return true;
+  }
+}
+
 // NEW: Handle Web Push – display notification payload from server
 self.addEventListener('push', (event) => {
   event.waitUntil(showPush(event).catch((e) => console.error('Push event error:', e)));
@@ -133,6 +144,8 @@ async function checkAndNotify() {
       return;
     }
     
+    if (!(await remindersEnabled())) return;
+
     const lastCheckKey = 'lastNotificationDate';
     const today = new Date().toDateString();
     const lastCheck = await getFromIndexedDB(lastCheckKey);
@@ -248,6 +261,12 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       caches.open(DATA_CACHE).then((cache) =>
         cache.put('/api/texts', new Response(JSON.stringify(event.data.texts))))
+    );
+  }
+  if (event.data && event.data.type === 'CACHE_SETTINGS') {
+    event.waitUntil(
+      caches.open(DATA_CACHE).then((cache) =>
+        cache.put('/api/settings', new Response(JSON.stringify(event.data.settings))))
     );
   }
   if (event.data && event.data.type === 'CACHE_VIDEOS') {

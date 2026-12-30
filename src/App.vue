@@ -145,6 +145,7 @@ methods: {
   async onForeground() {
     await this.syncVideosToSW();
     notificationManager.syncTextsToServiceWorker();
+    notificationManager.syncSettingsToServiceWorker();
     await notificationManager.checkForNotifications();
     notificationManager.syncPushState();
   },
